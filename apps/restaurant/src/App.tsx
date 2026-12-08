@@ -1,29 +1,35 @@
+import { useState, type FormEvent } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { useTranslation } from '@resto-qr/i18n';
-import { AuthProvider, useAuth, type StaffRole } from './store';
+import { PasswordInput, Spinner } from '@resto-qr/ui';
+import { AuthProvider, useAuth } from './store';
 import { BottomNav, RestaurantHeader } from './components/Layout';
-import {
-  ArrowRightIcon,
-  FlameIcon,
-  LogoMark,
-  SettingsIcon,
-  UserIcon,
-} from './components/Icons';
+import { LogoMark } from './components/Icons';
 import { Orders } from './pages/Orders';
 import { Alerts } from './pages/Alerts';
 import { Manage } from './pages/Manage';
 import { Stats } from './pages/Stats';
 
-const ROLE_ICON: Record<StaffRole, typeof UserIcon> = {
-  server: UserIcon,
-  kitchen: FlameIcon,
-  manager: SettingsIcon,
-};
-
 function Login() {
   const { t } = useTranslation();
-  const { login } = useAuth();
-  const roles: StaffRole[] = ['server', 'kitchen', 'manager'];
+  const { login, error: sessionError } = useAuth();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setError('');
+    setSubmitting(true);
+    try {
+      await login({ email, password });
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : t('auth.loginError'));
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
     <div className="mx-auto flex min-h-full max-w-md flex-col justify-center bg-cream px-6 py-10">
@@ -32,27 +38,44 @@ function Login() {
         <h1 className="mt-3 text-2xl font-bold text-ink">Dar Zitoun</h1>
         <p className="text-sm text-muted">{t('restaurant.terminal')}</p>
       </div>
-
-      <p className="mb-3 mt-10 text-sm font-semibold text-ink">{t('restaurant.loginAs')}</p>
-      <div className="space-y-2">
-        {roles.map((r) => {
-          const Icon = ROLE_ICON[r];
-          return (
-            <button
-              key={r}
-              type="button"
-              onClick={() => login(r)}
-              className="flex w-full items-center gap-3 rounded-2xl border border-tan bg-white px-4 py-4 text-left shadow-sm transition-colors hover:bg-cream"
-            >
-              <span className="flex h-11 w-11 items-center justify-center rounded-full bg-forest/10 text-forest">
-                <Icon className="h-6 w-6" />
-              </span>
-              <span className="flex-1 text-[15px] font-bold text-ink">{t(`roles.${r}`)}</span>
-              <ArrowRightIcon className="h-5 w-5 text-muted" />
-            </button>
-          );
-        })}
-      </div>
+      <form onSubmit={submit} className="mt-10 space-y-4">
+        <label className="block text-sm font-semibold text-ink">
+          {t('auth.email')}
+          <input
+            type="email"
+            autoComplete="username"
+            required
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            className="mt-1 w-full rounded-xl border border-tan bg-white px-3 py-3"
+          />
+        </label>
+        <div className="text-sm font-semibold text-ink">
+          <label htmlFor="restaurant-password" className="block">
+            {t('auth.password')}
+          </label>
+          <PasswordInput
+            id="restaurant-password"
+            showLabel={t('auth.showPassword')}
+            hideLabel={t('auth.hidePassword')}
+            autoComplete="current-password"
+            required
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            inputClassName="rounded-xl border border-tan bg-white px-3 py-3"
+          />
+        </div>
+        {(error || sessionError) && (
+          <p role="alert" className="text-sm text-red-700">{error || sessionError}</p>
+        )}
+        <button
+          type="submit"
+          disabled={submitting}
+          className="w-full rounded-2xl bg-forest px-4 py-3 font-bold text-cream disabled:opacity-60"
+        >
+          {submitting ? t('common.loading') : t('auth.login')}
+        </button>
+      </form>
     </div>
   );
 }
@@ -80,7 +103,10 @@ function Layout() {
 }
 
 function Shell() {
-  const { role } = useAuth();
+  const { role, loading } = useAuth();
+  if (loading) {
+    return <div className="flex min-h-full items-center justify-center"><Spinner /></div>;
+  }
   return role ? <Layout /> : <Login />;
 }
 

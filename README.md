@@ -51,8 +51,31 @@ base**), `db:reset` (repart de zéro), `db:validate` (valide le schéma, sans ba
 `db:generate` (régénère le client Prisma), `db:down`, `db:logs`.
 
 Le schéma (`apps/api/prisma/schema.prisma`) est le miroir relationnel de
-`packages/types` : 18 tables, 13 enums. Le serveur choisit son store selon
+`packages/types` : 19 tables, 13 enums. Le serveur choisit son store selon
 `DATABASE_URL` : PostgreSQL (`PrismaStore`) si défini, mémoire (`MemoryStore`) sinon.
+
+## Comptes et authentification
+
+Copier `apps/api/.env.example` vers `apps/api/.env`, puis remplacer
+`PLATFORM_ADMIN_EMAIL` et `PLATFORM_ADMIN_PASSWORD` par les identifiants initiaux
+du super-admin avant de démarrer l'API. Le mot de passe doit faire au moins
+12 caractères. Au démarrage, l'API crée ce compte uniquement s'il n'existe pas ;
+modifier ensuite les variables d'environnement ne réinitialise pas un mot de passe
+déjà enregistré. En production, fournir ces variables au gestionnaire de secrets,
+jamais au dépôt.
+
+Le super-admin se connecte sur l'app Administration et crée les restaurants avec
+leur premier compte gérant. Un gérant se connecte sur le terminal restaurant et
+peut créer des comptes serveur et cuisine. La connexion utilise l'adresse e-mail
+et le mot de passe définis lors de la création du compte ; aucun service d'e-mail
+n'est configuré. Les mots de passe sont stockés sous forme de hash scrypt. Les
+sessions sont révocables et expirent après 12 heures.
+
+L'archivage désactive la connexion de tous les comptes du restaurant et conserve
+les restaurants, commandes et sessions. Une restauration ne réactive pas les
+anciennes sessions : les utilisateurs doivent se reconnecter. Les parcours client
+par QR code restent anonymes. En développement, les apps admin et restaurant
+proxifient `/api` vers le serveur sur le port 4200.
 
 ## Contrat d'API (mockable puis branchable)
 
@@ -68,7 +91,7 @@ createRealtimeClient('http') // WebSocket réel
 
 Le mock in-memory et les handlers MSW partagent les **mêmes règles métier**
 (statuts, prix, disponibilité, alertes) : elles sont implémentées une seule fois
-dans `@resto-qr/domain`, que le futur serveur (`apps/api`) importera à l'identique.
+dans `@resto-qr/domain`, également utilisé par le cœur serveur (`apps/api`).
 
 ## Choix techniques
 

@@ -2,7 +2,17 @@
  * Commandes : passage, suivi, préparation (personnel), lignes indisponibles, paiement.
  * Routes : `packages/api-client/src/http.ts` (orders, status, payment).
  */
-import { Body, Controller, Delete, Get, Inject, Param, Patch, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Inject,
+  Param,
+  Patch,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
 import type {
   Order,
   PaymentMode,
@@ -10,14 +20,20 @@ import type {
   PaymentScope,
   PlaceOrderPayload,
   UpdateOrderStatusPayload,
+  User,
 } from '@resto-qr/types';
+import { AuthCore } from '../core/auth.ts';
 import type { ApiCore } from '../core/index.ts';
 import { notFound } from '../core/errors.ts';
-import { API_CORE } from './api-core.provider.ts';
+import { API_CORE, AUTH_CORE } from './api-core.provider.ts';
+import { AuthGuard, CurrentUser, Roles, RolesGuard } from './auth.ts';
 
 @Controller()
 export class OrdersController {
-  constructor(@Inject(API_CORE) private readonly core: ApiCore) {}
+  constructor(
+    @Inject(API_CORE) private readonly core: ApiCore,
+    @Inject(AUTH_CORE) private readonly auth: AuthCore
+  ) {}
 
   @Post('api/orders')
   placeOrder(@Body() payload: PlaceOrderPayload): Promise<Order> {
@@ -32,7 +48,13 @@ export class OrdersController {
   }
 
   @Get('api/restaurants/:restaurantId/orders')
-  listOrders(@Param('restaurantId') restaurantId: string): Promise<Order[]> {
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles('manager', 'server', 'kitchen')
+  listOrders(
+    @Param('restaurantId') restaurantId: string,
+    @CurrentUser() user: User
+  ): Promise<Order[]> {
+    this.auth.assertRestaurantAccess(user, restaurantId);
     return this.core.listOrders(restaurantId);
   }
 
@@ -42,15 +64,25 @@ export class OrdersController {
   }
 
   @Post('api/orders/:orderId/approve')
-  approveOrder(@Param('orderId') orderId: string): Promise<Order> {
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles('manager', 'server', 'kitchen')
+  async approveOrder(
+    @Param('orderId') orderId: string,
+    @CurrentUser() user: User
+  ): Promise<Order> {
+    await this.auth.assertOrderAccess(user, orderId);
     return this.core.approveOrder(orderId);
   }
 
   @Post('api/orders/:orderId/refuse')
-  refuseOrder(
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles('manager', 'server', 'kitchen')
+  async refuseOrder(
     @Param('orderId') orderId: string,
-    @Body() body: { reason?: string }
+    @Body() body: { reason?: string },
+    @CurrentUser() user: User
   ): Promise<Order> {
+    await this.auth.assertOrderAccess(user, orderId);
     return this.core.refuseOrder(orderId, body?.reason);
   }
 
@@ -63,20 +95,28 @@ export class OrdersController {
   }
 
   @Patch('api/restaurants/:restaurantId/orders/:orderId/status')
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles('manager', 'server', 'kitchen')
   updateOrderStatus(
     @Param('restaurantId') restaurantId: string,
     @Param('orderId') orderId: string,
-    @Body() payload: UpdateOrderStatusPayload
+    @Body() payload: UpdateOrderStatusPayload,
+    @CurrentUser() user: User
   ): Promise<Order> {
+    this.auth.assertRestaurantAccess(user, restaurantId);
     return this.core.updateOrderStatus(restaurantId, orderId, payload);
   }
 
   @Post('api/restaurants/:restaurantId/orders/:orderId/lines/:lineId/unavailable')
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles('manager', 'server', 'kitchen')
   markLineUnavailable(
     @Param('restaurantId') restaurantId: string,
     @Param('orderId') orderId: string,
-    @Param('lineId') lineId: string
+    @Param('lineId') lineId: string,
+    @CurrentUser() user: User
   ): Promise<Order> {
+    this.auth.assertRestaurantAccess(user, restaurantId);
     return this.core.markLineUnavailable(restaurantId, orderId, lineId);
   }
 

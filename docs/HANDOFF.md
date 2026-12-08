@@ -2,26 +2,27 @@
 
 > Fichier **vivant** : réécrit à la fin de chaque session de travail (humain ou agent).
 > Une nouvelle session le lit **avant** de toucher au code.
-> Dernière mise à jour : **2026-12-08 12:05** par **agent Copilot SDK**.
+> Dernière mise à jour : **2026-12-08 13:36** par **agent Copilot SDK**.
 
 ## 1. État vérifié (la preuve, pas l'impression)
 
 `pnpm check` (via `corepack pnpm`, pnpm 11.28.5, Node 22.21.1) → **GREEN, exit 0**.
 
 ```
-RÉSULTAT : GREEN  (42.7 s)
+RÉSULTAT : GREEN  (43.9 s)
   ✓ environnement (Node, dépendances)              PASS
-  ✓ typecheck (10 projets, tsc --noEmit)           PASS
-  ✓ lint (eslint .)                                PASS
+  ✓ typecheck (10 projets, tsc --noEmit)           PASS (10/10)
+  ✓ lint (eslint .)                                PASS (0 erreur)
   ✓ test de comportement (mock ApiClient)          PASS
   ✓ règles métier partagées (packages/domain)      PASS
   ✓ tests unitaires client (TDD)                   PASS
   ✓ tests serveur (apps/api)                       PASS
   ✓ build API Nest (tsc → dist/api)                PASS
-  ✓ build (vite build x3)                          PASS
+  ✓ build (vite build x3)                          PASS (3/3 apps)
 ```
 
-**188 tests verts.** Détail machine : `.check/last-run.json` (généré, non commité).
+Les tests API passent également seuls : **34/34**. Détail machine du `pnpm check` :
+`.check/last-run.json` (généré, non commité).
 
 Serveur HTTP **exécuté** contre PostgreSQL (base `smart_menu`, migrée puis seedée) :
 
@@ -34,6 +35,12 @@ GET  /api/restaurants/resto_1/alerts      → 200 []
 
 Les 22 routes sont mappées au démarrage (`RouterExplorer`), et `pnpm dev:api`
 (`tsc --watch` + `node --watch`) sert bien le menu sur le port `PORT` du `.env`.
+
+La migration additive d'authentification/archivage a été appliquée sans reset ; les
+deux migrations sont à jour. Test HTTP manuel sur un serveur mémoire au port 4201 :
+connexion super-admin, création restaurant + gérant, création serveur, refus RBAC et
+cross-tenant, archivage/restauration et révocation des sessions → **PASS**. Le serveur
+de test a été arrêté après vérification.
 
 ## 2. Ce qui est fini — avec sa preuve
 
@@ -48,7 +55,11 @@ Les 22 routes sont mappées au démarrage (`RouterExplorer`), et `pnpm dev:api`
 | **Mock aligné sur le serveur** : session expirée, table inconnue, plat indisponible, libération de la table à la clôture | +4 cas `tests/smoke.test.ts` (24/24) et +2 cas serveur (22/22) | **done** |
 | **Couche HTTP Nest** (`apps/api/src/http`) : 22 routes du contrat (menu, disponibilité, tables, sessions, convives, clôture, addition, commandes, préparation, lignes indisponibles, paiement, alertes) + filtre d'erreurs `{ code, message }` + CORS dev | `tsc` (typecheck + build) ; serveur compilé démarré et interrogé en HTTP (200/201/200) | **done (exécutée)** |
 | **Démarrage de l'API** : `pnpm dev:api` (`tsc --watch` + `node --watch`), `pnpm start:api`, cible Nx `build`/`serve`, étape `api-build` de `pnpm check`, `.env` chargé (`DATABASE_URL`, `PORT`) | `pnpm check` étape « build API Nest » PASS ; `pnpm dev:api` a servi `/menu` ; `pnpm start:api` (entrée `dist/api/apps/api/src/http/main.js`) a servi l'API sur le port 4200 | **done** |
-| **Prisma + schéma PostgreSQL** : 18 tables, 13 enums, 24 clés étrangères, 17 index — miroir de `packages/types` ; client généré (v6.19.3) ; migration initiale `20261208090000_init` (304 lignes SQL) | `prisma migrate dev` → shadow replay et application réussis ; `prisma migrate status` → à jour avec `prisma.config.ts` chargé | **done (migration initiale appliquée)** |
+| **Authentification persistante et contrôle d'accès** : bootstrap super-admin par variables d'environnement, connexion e-mail/mot de passe, sessions révocables, rôles et isolation restaurant | `apps/api/tests/auth.test.ts` + test HTTP manuel : login, RBAC, cloisonnement tenant, archivage et révocation | **done** |
+| **CRUD restaurants super-admin** : création avec premier gérant, édition, archivage et restauration ; gestion des comptes gérants et du personnel | `apps/api/tests/auth.test.ts` (inclus dans 34/34 tests API) + parcours HTTP manuel complet | **done** |
+| **Connexion des interfaces admin et restaurant** : authentification réelle, gestion des restaurants/comptes via la façade API | typecheck, lint et build des 3 apps dans `pnpm check` ; appels HTTP du parcours admin/gérant vérifiés | **done** |
+| **Autocomplétion d’adresse restaurant** : recherche de suggestions géographiques avec sélection au clavier ou à la souris pour les formulaires création/modification | `pnpm check` : typecheck, lint et builds réussis ; attribution Photon/OpenStreetMap affichée | **done** |
+| **Prisma + schéma PostgreSQL** : 19 tables, 13 enums — miroir de `packages/types` ; client généré (v6.19.3) ; migrations `20261208090000_init` et `20261209090000_auth_and_restaurant_archive` | `prisma migrate status` → les deux migrations à jour avec `prisma.config.ts` chargé | **done (migrations appliquées)** |
 | **Port de persistance + `PrismaStore`** : le cœur ne connaît plus que l'interface `Store` (22 méthodes) ; `MemoryStore` (tests/dev) et `PrismaStore` (PostgreSQL) l'implémentent ; le provider choisit selon `DATABASE_URL` | 22 cas serveur **inchangés** ; `tsc` valide `PrismaStore` ; requêtes réelles via HTTP sur PostgreSQL (menu, session, alertes) | **done (requêtes exécutées)** |
 | **Seeder PostgreSQL** : `prisma db seed` (config `apps/api/prisma.config.ts`), transformation pure testable (`seed-data.ts`) + exécuteur (`seed.ts`, TRUNCATE puis insertion ordonnée) | `apps/api/tests/seed-data.test.ts` (8 cas) ; `pnpm --filter @resto-qr/api run db:seed` → 1 restaurant, 3 utilisateurs, 2 tables, 2 catégories, 3 ingrédients, 3 plats | **done (exécuté)** |
 | **`apps/api` — cœur du serveur** : menu (tri, dispo, isolation multi-tenant), sessions (QR, convives, clôture), commandes (prix **recalculé serveur**, validation 1re commande, avancement, annulation, refus, lignes indisponibles), addition par portée, demande de paiement + alerte, alertes (création/traitement) | `apps/api/tests/api-core.test.ts` (20 cas) + `pnpm test:api` | **done** |
@@ -58,14 +69,13 @@ calcul de prix n'y est réécrit, aucun framework n'est requis pour le tester.
 
 ## 3. Ce qui est cassé, incomplet ou bloqué
 
-- **Aucun test automatisé de la couche HTTP** : elle a été vérifiée manuellement (curl) et
+- **Aucun test automatisé de la couche HTTP** : elle a été vérifiée manuellement en HTTP et
   compilée par `pnpm check`, mais rien ne la protège d'une régression (routes, filtre
   d'erreurs, CORS).
-- **10 routes du contrat non branchées** : devices (6 : POST /devices, GET /devices/:id,
-  favoris GET/POST/DELETE, GET /devices/:id/orders), `users`, `stats`, `restaurants`,
-  `subscriptions`. Aucun contrôleur ne les sert encore.
-- **Front non branché sur l'API** : `HttpApiClient` utilise une URL relative `/api` et aucun
-  proxy Vite n'est configuré ; les apps tournent encore sur le mock/MSW.
+- Les routes devices (appareils et favoris) et subscriptions du contrat restent à
+  implémenter ; les contrôleurs `users`, `stats` et `restaurants` sont maintenant présents.
+- Le parcours QR client reste à basculer du mock/MSW vers l'API HTTP ; les interfaces
+  admin et restaurant utilisent désormais les flux d'authentification réels.
 - **Pas de temps réel** : pas de gateway WebSocket (les `RealtimeEvent` restent simulés).
 - `pnpm typecheck` (via Nx) n'est pas fiable en sandbox : `pnpm check` exécute `tsc`
   directement, sans Nx.
@@ -74,11 +84,8 @@ calcul de prix n'y est réécrit, aucun framework n'est requis pour le tester.
 
 **Ajouter un test HTTP automatisé du serveur** (`apps/api/tests/http.test.ts`) : démarrer
 `AppModule` sur un port éphémère avec le store mémoire, puis `fetch` `/api/...` pour
-couvrir une route nominale par contrôleur + une erreur `{ code, message }` et le filtre.
-C'est la seule partie du serveur qui n'a aucune preuve automatique.
-
-**Ensuite** : brancher le front sur `createApiClient('http')` (proxy Vite `/api` vers
-`http://localhost:4200`).
+couvrir les contrôleurs d'authentification/administration ainsi qu'une erreur
+`{ code, message }` et le filtre.
 
 ## 5. Fichiers / contrats touchés (session courante)
 
@@ -98,6 +105,21 @@ C'est la seule partie du serveur qui n'a aucune preuve automatique.
 - `package.json` (racine) — `dev:api`, `start:api`.
 - `scripts/check.mjs` — étape `api-build` (9 étapes).
 - `apps/api/.env.example` — identifiants alignés sur `docker-compose.yml` + `PORT`.
+- `apps/api/prisma/migrations/20261209090000_auth_and_restaurant_archive/` — migration
+  additive appliquée pour les identifiants, sessions et archivage.
+- `apps/api/src/core/auth.ts`, `apps/api/src/core/stats.ts` — authentification,
+  permissions, CRUD d'identités et calcul des statistiques.
+- `apps/api/src/http/auth.ts`, `auth.controller.ts`, `admin.controller.ts`,
+  `users.controller.ts`, `stats.controller.ts` — endpoints et guards.
+- `apps/api/tests/auth.test.ts`, `apps/api/tests/stats.test.ts` — tests des nouveaux
+  comportements (suite API : 34/34).
+- `apps/admin/src/` et `apps/restaurant/src/` — connexions et parcours de gestion
+  authentifiés ; proxies Vite configurés.
+- `apps/admin/src/components/AddressAutocomplete.tsx` et
+  `apps/admin/src/services/geocoding.ts` — champ adresse avec suggestions Photon,
+  sélection clavier/souris, chargement, erreur et attribution OpenStreetMap.
+- `packages/api-client/`, `packages/types/src/index.ts`, `packages/i18n/src/index.ts` —
+  contrats auth/CRUD, implémentation HTTP/mock et traductions.
 - `.vscode/settings.json` — épingle le serveur de langage Prisma de l'extension à v6.
 - `apps/api/` — **nouvelle app** : `package.json` (deps `workspace:*` + `@nestjs/*`,
   `@prisma/client`, `reflect-metadata`, `rxjs` ; devDep `prisma` ; scripts `db:*`),
@@ -220,6 +242,16 @@ C'est la seule partie du serveur qui n'a aucune preuve automatique.
 - **Démarrage de l'API** : `tsc` plutôt qu'esbuild, car Nest dépend de
   `emitDecoratorMetadata` (esbuild ne l'émet pas). Node ne peut pas exécuter les
   décorateurs legacy (`--experimental-transform-types` échoue sur `@Module`).
+- **Identités et cycle de vie des restaurants** : le premier super-admin est provisionné
+  avec `PLATFORM_ADMIN_EMAIL` et `PLATFORM_ADMIN_PASSWORD`; les mots de passe sont hashés,
+  les jetons stockés sous forme de hash et les sessions expirent après 12 h. Le
+  super-admin crée le restaurant avec son gérant, qui gère les comptes serveur/cuisine.
+  Archiver conserve les données et révoque les sessions ; restaurer ne réactive pas les
+  anciennes sessions. Les parcours client par QR restent anonymes.
+- **Recherche d’adresse** : le formulaire admin interroge le service Photon (données
+  OpenStreetMap) après trois caractères, avec debounce et annulation des requêtes
+  précédentes. La requête de recherche saisie est envoyée au service Photon ; son
+  attribution est affichée près du champ.
 - `tsconfig.build.json` garde `rootDir: "../.."` + `outDir: "../../dist/api"` : les alias
   `@resto-qr/*` pointent vers les sources des packages, donc la racine de compilation est
   le dépôt ; l'entrée est `dist/api/apps/api/src/http/main.js`.
@@ -234,11 +266,13 @@ C'est la seule partie du serveur qui n'a aucune preuve automatique.
 
 ## Checklist « état propre » (avant de rendre la main)
 
-- [x] **Build** : `pnpm check` → **GREEN, exit 0** (9 étapes, 42.7 s).
-- [x] **Tests** : 188 cas exécutables (24 façade + 20 domaine + 114 client + 30 serveur).
+- [x] **Build** : `pnpm check` → **GREEN, exit 0** (9 étapes, 43.9 s).
+- [x] **Tests** : suite API 34/34 ; les suites façade, domaine et client passent aussi dans
+  `pnpm check`.
 - [x] **Progression** : ce fichier est à jour, section 4 remplie.
 - [x] **Artefacts** : pas de `dist/`, pas de `.check/` commité (gitignore), pas de fichier temporaire.
-- [x] **Démarrage** : `pnpm dev:api` et `pnpm start:api` vérifiés en HTTP sur PostgreSQL.
+- [x] **Démarrage** : `pnpm dev:api` et `pnpm start:api` vérifiés en HTTP sur PostgreSQL ;
+  auth/CRUD/RBAC vérifiés manuellement en HTTP sur le store mémoire.
 
 Règle : si une case ne peut pas être cochée, elle va en section 3 — et on ne dit pas
 « terminé ».

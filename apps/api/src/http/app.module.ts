@@ -6,15 +6,40 @@
  */
 import { Module } from '@nestjs/common';
 import { APP_FILTER } from '@nestjs/core';
+import { AdminController } from './admin.controller.ts';
 import { AlertsController } from './alerts.controller.ts';
-import { API_CORE_PROVIDER } from './api-core.provider.ts';
+import { AuthController } from './auth.controller.ts';
+import {
+  API_CORE_PROVIDER,
+  API_STORE_PROVIDER,
+  AUTH_CORE_PROVIDER,
+} from './api-core.provider.ts';
 import { ApiExceptionFilter } from './api-exception.filter.ts';
+import { AuthGuard, RolesGuard } from './auth.ts';
 import { MenuController } from './menu.controller.ts';
 import { OrdersController } from './orders.controller.ts';
 import { SessionsController } from './sessions.controller.ts';
+import { StatsController } from './stats.controller.ts';
+import { UsersController } from './users.controller.ts';
 
 @Module({
-  controllers: [MenuController, SessionsController, OrdersController, AlertsController],
-  providers: [API_CORE_PROVIDER, { provide: APP_FILTER, useClass: ApiExceptionFilter }],
+  controllers: [
+    AuthController,
+    AdminController,
+    UsersController,
+    MenuController,
+    SessionsController,
+    OrdersController,
+    AlertsController,
+    StatsController,
+  ],
+  providers: [
+    API_STORE_PROVIDER,
+    API_CORE_PROVIDER,
+    AUTH_CORE_PROVIDER,
+    AuthGuard,
+    RolesGuard,
+    { provide: APP_FILTER, useClass: ApiExceptionFilter },
+  ],
 })
 export class AppModule {}

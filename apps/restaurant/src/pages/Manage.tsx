@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from '@resto-qr/i18n';
-import { Spinner } from '@resto-qr/ui';
+import { PasswordInput, Spinner } from '@resto-qr/ui';
 import type { Dish, Table as TableType, User } from '@resto-qr/types';
-import { api, RESTAURANT_ID } from '../api';
+import { api } from '../api';
+import { useAuth } from '../store';
 
 function Toggle({ on, onClick }: { on: boolean; onClick: () => void }) {
   return (
@@ -25,33 +26,71 @@ function Toggle({ on, onClick }: { on: boolean; onClick: () => void }) {
 
 export function Manage() {
   const { t } = useTranslation();
+  const { restaurantId } = useAuth();
   const [dishes, setDishes] = useState<Dish[]>([]);
   const [tables, setTables] = useState<TableType[]>([]);
   const [staff, setStaff] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [staffName, setStaffName] = useState('');
+  const [staffEmail, setStaffEmail] = useState('');
+  const [staffPassword, setStaffPassword] = useState('');
+  const [staffRole, setStaffRole] = useState<'server' | 'kitchen'>('server');
 
   const refresh = useCallback(async () => {
-    const [menu, tbs, us] = await Promise.all([
-      api.getMenu(RESTAURANT_ID),
-      api.listTables(RESTAURANT_ID),
-      api.listUsers(RESTAURANT_ID),
-    ]);
-    setDishes(menu.dishes);
-    setTables(tbs);
-    setStaff(us);
-    setLoading(false);
-  }, []);
+    if (!restaurantId) return;
+    setError('');
+    try {
+      const [menu, tbs, us] = await Promise.all([
+        api.getMenu(restaurantId),
+        api.listTables(restaurantId),
+        api.listUsers(restaurantId),
+      ]);
+      setDishes(menu.dishes);
+      setTables(tbs);
+      setStaff(us);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : t('common.error'));
+    } finally {
+      setLoading(false);
+    }
+  }, [restaurantId, t]);
 
   useEffect(() => {
     refresh();
   }, [refresh]);
 
   const toggle = async (dish: Dish) => {
-    await api.setDishAvailability(RESTAURANT_ID, dish.id, !dish.available);
-    refresh();
+    if (!restaurantId) return;
+    try {
+      await api.setDishAvailability(restaurantId, dish.id, !dish.available);
+      await refresh();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : t('common.error'));
+    }
   };
 
-  if (loading) {
+  const addStaff = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!restaurantId) return;
+    try {
+      const user = await api.createUser(restaurantId, {
+        name: staffName.trim(),
+        email: staffEmail,
+        password: staffPassword,
+        role: staffRole,
+      });
+      setStaff((current) => [...current, user]);
+      setStaffName('');
+      setStaffEmail('');
+      setStaffPassword('');
+      setError('');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : t('common.error'));
+    }
+  };
+
+  if (loading && !error) {
     return (
       <div className="flex justify-center py-16">
         <Spinner />
@@ -62,6 +101,7 @@ export function Manage() {
   return (
     <div className="px-5">
       <h1 className="text-2xl font-bold text-ink">{t('restaurant.manage')}</h1>
+      {error && <p role="alert" className="mt-3 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
 
       <section className="mt-4">
         <h2 className="mb-2 text-sm font-bold text-ink">{t('restaurant.menu')}</h2>
@@ -104,13 +144,53 @@ export function Manage() {
         <div className="divide-y divide-tan/50 overflow-hidden rounded-2xl border border-tan bg-white shadow-sm">
           {staff.map((u) => (
             <div key={u.id} className="flex items-center justify-between px-4 py-3">
-              <span className="text-[15px] font-semibold text-ink">{u.name}</span>
+              <span className="min-w-0">
+                <span className="block truncate text-[15px] font-semibold text-ink">{u.name}</span>
+                <span className="text-xs text-muted">{u.email ?? '—'}</span>
+              </span>
               <span className="rounded-full bg-cream-deep px-2.5 py-0.5 text-xs font-semibold text-forest">
                 {t(`roles.${u.role}`)}
               </span>
             </div>
           ))}
         </div>
+        <form onSubmit={addStaff} className="mt-4 space-y-3 rounded-2xl border border-tan bg-white p-4 shadow-sm">
+          <h3 className="font-bold text-ink">{t('restaurant.addStaff')}</h3>
+          <label className="block text-sm font-medium text-ink">
+            {t('restaurant.staffName')}
+            <input required value={staffName} onChange={(event) => setStaffName(event.target.value)} className="mt-1 w-full rounded-lg border border-tan px-3 py-2" />
+          </label>
+          <label className="block text-sm font-medium text-ink">
+            {t('auth.email')}
+            <input type="email" autoComplete="email" required value={staffEmail} onChange={(event) => setStaffEmail(event.target.value)} className="mt-1 w-full rounded-lg border border-tan px-3 py-2" />
+          </label>
+          <div className="text-sm font-medium text-ink">
+            <label htmlFor="staff-password" className="block">
+              {t('auth.password')} ({t('restaurant.staffPasswordHint')})
+            </label>
+            <PasswordInput
+              id="staff-password"
+              showLabel={t('auth.showPassword')}
+              hideLabel={t('auth.hidePassword')}
+              autoComplete="new-password"
+              minLength={12}
+              required
+              value={staffPassword}
+              onChange={(event) => setStaffPassword(event.target.value)}
+              inputClassName="rounded-lg border border-tan px-3 py-2"
+            />
+          </div>
+          <label className="block text-sm font-medium text-ink">
+            {t('restaurant.staffRole')}
+            <select value={staffRole} onChange={(event) => setStaffRole(event.target.value === 'kitchen' ? 'kitchen' : 'server')} className="mt-1 w-full rounded-lg border border-tan bg-white px-3 py-2">
+              <option value="server">{t('roles.server')}</option>
+              <option value="kitchen">{t('roles.kitchen')}</option>
+            </select>
+          </label>
+          <button type="submit" className="rounded-xl bg-forest px-4 py-2 text-sm font-bold text-cream">
+            {t('restaurant.createStaff')}
+          </button>
+        </form>
       </section>
     </div>
   );

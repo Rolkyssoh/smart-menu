@@ -2,17 +2,24 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from '@resto-qr/i18n';
 import { Spinner } from '@resto-qr/ui';
 import type { StatsSummary } from '@resto-qr/types';
-import { api, RESTAURANT_ID } from '../api';
+import { api } from '../api';
 import { ClockIcon } from '../components/Icons';
+import { useAuth } from '../store';
 
 export function Stats() {
   const { t } = useTranslation();
+  const { restaurantId } = useAuth();
   const [stats, setStats] = useState<StatsSummary | null>(null);
+  const [error, setError] = useState('');
 
   useEffect(() => {
-    api.getStats(RESTAURANT_ID).then(setStats);
-  }, []);
+    if (!restaurantId) return;
+    api.getStats(restaurantId)
+      .then(setStats)
+      .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : t('common.error')));
+  }, [restaurantId, t]);
 
+  if (error) return <p role="alert" className="p-5 text-sm text-red-700">{error}</p>;
   if (!stats) {
     return (
       <div className="flex justify-center py-16">

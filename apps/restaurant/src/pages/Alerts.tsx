@@ -2,16 +2,25 @@ import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from '@resto-qr/i18n';
 import { EmptyState, Spinner } from '@resto-qr/ui';
 import type { Alert } from '@resto-qr/types';
-import { api, realtime, RESTAURANT_ID } from '../api';
+import { api, realtime } from '../api';
 import { BellIcon, CheckIcon } from '../components/Icons';
+import { useAuth } from '../store';
 
 export function Alerts() {
   const { t } = useTranslation();
+  const { restaurantId } = useAuth();
   const [alerts, setAlerts] = useState<Alert[] | null>(null);
+  const [error, setError] = useState('');
 
-  const refresh = useCallback(() => {
-    api.listAlerts(RESTAURANT_ID).then(setAlerts);
-  }, []);
+  const refresh = useCallback(async () => {
+    if (!restaurantId) return;
+    try {
+      setAlerts(await api.listAlerts(restaurantId));
+      setError('');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : t('common.error'));
+    }
+  }, [restaurantId, t]);
 
   useEffect(() => {
     refresh();
@@ -20,6 +29,16 @@ export function Alerts() {
     });
   }, [refresh]);
 
+  if (error && !alerts) {
+    return (
+      <div className="p-5 text-sm text-red-700" role="alert">
+        <p>{error}</p>
+        <button type="button" onClick={() => void refresh()} className="mt-2 underline">
+          {t('common.retry')}
+        </button>
+      </div>
+    );
+  }
   if (!alerts) {
     return (
       <div className="flex justify-center py-16">
@@ -29,8 +48,12 @@ export function Alerts() {
   }
 
   const handle = async (id: string) => {
-    await api.handleAlert(id);
-    refresh();
+    try {
+      await api.handleAlert(id);
+      await refresh();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : t('common.error'));
+    }
   };
 
   const typeLabel = (type: Alert['type']) => {
@@ -52,6 +75,7 @@ export function Alerts() {
           </p>
         </div>
       </div>
+      {error && <p role="alert" className="mt-3 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
 
       <div className="mt-4">
         {alerts.length === 0 ? (

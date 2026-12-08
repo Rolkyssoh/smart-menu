@@ -84,6 +84,7 @@ export interface Restaurant {
   logoUrl?: string;
   address?: string;
   settings: RestaurantSettings;
+  archivedAt?: string;
 }
 
 export interface Category {
@@ -217,11 +218,61 @@ export interface PaymentRequest {
 
 export interface User {
   id: string;
+  email?: string;
   /** absent pour un admin plateforme. */
   restaurantId?: string;
   role: Role;
   name: string;
   active: boolean;
+}
+
+export interface LoginPayload {
+  email: string;
+  password: string;
+}
+
+export interface AuthSession {
+  accessToken: string;
+  expiresAt: string;
+  user: User;
+}
+
+export interface RestaurantWritePayload {
+  name: string;
+  slug: string;
+  currency: Currency;
+  logoUrl?: string;
+  address?: string;
+  settings: RestaurantSettings;
+}
+
+export interface CreateRestaurantPayload extends RestaurantWritePayload {
+  manager: {
+    name: string;
+    email: string;
+    password: string;
+  };
+}
+
+export type UpdateRestaurantPayload = Partial<
+  Omit<RestaurantWritePayload, 'logoUrl' | 'address'>
+> & {
+  logoUrl?: string | null;
+  address?: string | null;
+};
+
+export interface CreateStaffUserPayload {
+  name: string;
+  email: string;
+  password: string;
+  role: Exclude<Role, 'client' | 'platform_admin'>;
+}
+
+export interface UpdateStaffUserPayload {
+  name?: string;
+  email?: string;
+  password?: string;
+  active?: boolean;
 }
 
 export interface Subscription {

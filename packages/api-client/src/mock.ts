@@ -1,14 +1,18 @@
 import type {
   Alert,
+  AuthSession,
   Bill,
   BillScope,
   Category,
+  CreateRestaurantPayload,
+  CreateStaffUserPayload,
   CreateAlertPayload,
   Device,
   Dish,
   Favorite,
   Guest,
   Ingredient,
+  LoginPayload,
   LocalizedText,
   Menu,
   Order,
@@ -26,6 +30,8 @@ import type {
   Subscription,
   Table,
   UpdateOrderStatusPayload,
+  UpdateRestaurantPayload,
+  UpdateStaffUserPayload,
   User,
 } from '@resto-qr/types';
 import type { ApiClient, RealtimeClient, RealtimeEvent } from './index';
@@ -257,6 +263,7 @@ const subscriptions: Subscription[] = [
 
 interface Store {
   restaurant: Restaurant;
+  restaurants: Restaurant[];
   categories: Category[];
   dishes: Dish[];
   tables: Table[];
@@ -272,6 +279,7 @@ interface Store {
 
 const store: Store = {
   restaurant,
+  restaurants: [restaurant],
   categories,
   dishes,
   tables,
@@ -460,8 +468,11 @@ seedDemoOrdersAndAlerts();
 
 class MockApiClient implements ApiClient {
   private getRestaurantOrThrow(restaurantId: string): Restaurant {
-    if (restaurantId !== store.restaurant.id) throw new Error(`Restaurant inconnu : ${restaurantId}`);
-    return store.restaurant;
+    const found = store.restaurants.find(
+      (candidate) => candidate.id === restaurantId && !candidate.archivedAt
+    );
+    if (!found) throw new Error(`Restaurant inconnu : ${restaurantId}`);
+    return found;
   }
 
   async getMenu(restaurantId: string): Promise<Menu> {
@@ -737,6 +748,22 @@ class MockApiClient implements ApiClient {
     return store.users.filter((u) => u.restaurantId === restaurantId);
   }
 
+  async createUser(restaurantId: string, payload: CreateStaffUserPayload): Promise<User> {
+    this.getRestaurantOrThrow(restaurantId);
+    if (payload.role !== 'server' && payload.role !== 'kitchen') {
+      throw new Error('Un gérant ne peut créer que des comptes serveur ou cuisine');
+    }
+    return this.createRestaurantUser(restaurantId, payload);
+  }
+
+  async updateUser(
+    restaurantId: string,
+    userId: string,
+    payload: UpdateStaffUserPayload
+  ): Promise<User> {
+    return this.updateRestaurantUser(restaurantId, userId, payload);
+  }
+
   async listAlerts(restaurantId: string): Promise<Alert[]> {
     await delay(100);
     this.getRestaurantOrThrow(restaurantId);
@@ -876,9 +903,114 @@ class MockApiClient implements ApiClient {
     };
   }
 
-  async listRestaurants(): Promise<Restaurant[]> {
+  async login(_payload: LoginPayload): Promise<AuthSession> {
+    throw new Error('L’authentification nécessite le mode HTTP');
+  }
+
+  async getCurrentUser(): Promise<User | undefined> {
+    return undefined;
+  }
+
+  async logout(): Promise<void> {
+    await delay(0);
+  }
+
+  async listRestaurants(includeArchived = false): Promise<Restaurant[]> {
     await delay();
-    return [store.restaurant];
+    return store.restaurants.filter((candidate) => includeArchived || !candidate.archivedAt);
+  }
+
+  async createRestaurant(payload: CreateRestaurantPayload) {
+    await delay();
+    const created: Restaurant = {
+      id: id('restaurant'),
+      name: payload.name,
+      slug: payload.slug,
+      currency: payload.currency,
+      logoUrl: payload.logoUrl,
+      address: payload.address,
+      settings: payload.settings,
+    };
+    const manager: User = {
+      id: id('user'),
+      restaurantId: created.id,
+      email: payload.manager.email,
+      role: 'manager',
+      name: payload.manager.name,
+      active: true,
+    };
+    store.restaurants.push(created);
+    store.users.push(manager);
+    return { restaurant: created, manager };
+  }
+
+  async updateRestaurant(restaurantId: string, payload: UpdateRestaurantPayload) {
+    await delay();
+    const restaurant = store.restaurants.find((candidate) => candidate.id === restaurantId);
+    if (!restaurant) throw new Error(`Restaurant inconnu : ${restaurantId}`);
+    const { settings, logoUrl, address, ...rest } = payload;
+    Object.assign(restaurant, rest);
+    if (settings) restaurant.settings = { ...restaurant.settings, ...settings };
+    if (logoUrl !== undefined) {
+      if (logoUrl === null) delete restaurant.logoUrl;
+      else restaurant.logoUrl = logoUrl;
+    }
+    if (address !== undefined) {
+      if (address === null) delete restaurant.address;
+      else restaurant.address = address;
+    }
+    return restaurant;
+  }
+
+  async archiveRestaurant(restaurantId: string) {
+    await delay();
+    const restaurant = store.restaurants.find((candidate) => candidate.id === restaurantId);
+    if (!restaurant) throw new Error(`Restaurant inconnu : ${restaurantId}`);
+    restaurant.archivedAt = nowIso();
+    return restaurant;
+  }
+
+  async restoreRestaurant(restaurantId: string) {
+    await delay();
+    const restaurant = store.restaurants.find((candidate) => candidate.id === restaurantId);
+    if (!restaurant) throw new Error(`Restaurant inconnu : ${restaurantId}`);
+    delete restaurant.archivedAt;
+    return restaurant;
+  }
+
+  async listRestaurantUsers(restaurantId: string): Promise<User[]> {
+    await delay();
+    return store.users.filter((user) => user.restaurantId === restaurantId);
+  }
+
+  async createRestaurantUser(restaurantId: string, payload: CreateStaffUserPayload): Promise<User> {
+    await delay();
+    const user: User = {
+      id: id('user'),
+      restaurantId,
+      email: payload.email,
+      role: payload.role,
+      name: payload.name,
+      active: true,
+    };
+    store.users.push(user);
+    return user;
+  }
+
+  async updateRestaurantUser(
+    restaurantId: string,
+    userId: string,
+    payload: UpdateStaffUserPayload
+  ): Promise<User> {
+    await delay();
+    const user = store.users.find(
+      (candidate) => candidate.id === userId && candidate.restaurantId === restaurantId
+    );
+    if (!user) throw new Error(`Compte inconnu : ${userId}`);
+    if (payload.name !== undefined) user.name = payload.name;
+    if (payload.email !== undefined) user.email = payload.email;
+    if (payload.active !== undefined) user.active = payload.active;
+    return user;
   }
 
   async listSubscriptions(): Promise<Subscription[]> {

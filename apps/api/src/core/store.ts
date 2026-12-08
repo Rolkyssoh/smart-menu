@@ -20,8 +20,10 @@ import type {
   PaymentRequest,
   Restaurant,
   Session,
+  Subscription,
   Table,
   TableStatus,
+  User,
 } from '@resto-qr/types';
 
 // ---------------------------------------------------------------------------
@@ -29,6 +31,28 @@ import type {
 // ---------------------------------------------------------------------------
 
 export interface Store {
+  listRestaurants(includeArchived?: boolean): Promise<Restaurant[]>;
+  createRestaurant(restaurant: Restaurant, manager: User, passwordHash: string): Promise<void>;
+  updateRestaurant(
+    restaurantId: string,
+    updates: RestaurantUpdate
+  ): Promise<Restaurant | undefined>;
+  setRestaurantArchived(restaurantId: string, archivedAt?: string): Promise<boolean>;
+  listSubscriptions(): Promise<Subscription[]>;
+
+  findUserByEmail(email: string): Promise<StoredUser | undefined>;
+  findUserById(userId: string): Promise<StoredUser | undefined>;
+  listUsers(restaurantId: string): Promise<User[]>;
+  createUser(user: User, passwordHash: string): Promise<User>;
+  updateUser(
+    userId: string,
+    updates: Partial<User> & { passwordHash?: string }
+  ): Promise<User | undefined>;
+
+  createAuthSession(session: StoredAuthSession): Promise<void>;
+  findAuthSessionByTokenHash(tokenHash: string): Promise<StoredAuthSessionWithUser | undefined>;
+  revokeAuthSession(tokenHash: string, revokedAt: string): Promise<void>;
+
   /** Restaurant (et ses réglages) ; `undefined` si l'identifiant est inconnu. */
   getRestaurant(restaurantId: string): Promise<Restaurant | undefined>;
 
@@ -65,6 +89,36 @@ export interface Store {
   createPaymentRequest(request: PaymentRequest): Promise<PaymentRequest>;
 }
 
+export interface RestaurantUpdate extends Partial<Omit<Restaurant, 'logoUrl' | 'address'>> {
+  logoUrl?: string | null;
+  address?: string | null;
+}
+
+export class StoreConflictError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'StoreConflictError';
+  }
+}
+
+export interface StoredUser extends User {
+  passwordHash?: string;
+}
+
+export interface StoredAuthSession {
+  id: string;
+  userId: string;
+  restaurantId?: string;
+  tokenHash: string;
+  expiresAt: string;
+  revokedAt?: string;
+}
+
+export interface StoredAuthSessionWithUser extends StoredAuthSession {
+  user: StoredUser;
+  restaurantArchived: boolean;
+}
+
 export interface StoreInput {
   restaurant: Restaurant;
   menu: Menu;
@@ -83,24 +137,138 @@ export interface StoreInput {
  * un doublure de test assumée, pas une API de production.
  */
 export class MemoryStore implements Store {
-  readonly restaurant: Restaurant;
+  restaurant: Restaurant;
+  readonly restaurants: Restaurant[];
   readonly menu: Menu;
   readonly tables: Table[];
   readonly sessions: Session[] = [];
   readonly orders: Order[] = [];
   readonly alerts: Alert[] = [];
   readonly payments: PaymentRequest[] = [];
+  readonly users: StoredUser[] = [];
+  readonly authSessions: StoredAuthSession[] = [];
+  readonly subscriptions: Subscription[] = [];
 
   private orderSeq = 1;
 
   constructor({ restaurant, menu, tables = [] }: StoreInput) {
     this.restaurant = restaurant;
+    this.restaurants = [restaurant];
     this.menu = menu;
     this.tables = tables;
   }
 
+  async listRestaurants(includeArchived = false): Promise<Restaurant[]> {
+    return this.restaurants.filter((restaurant) => includeArchived || !restaurant.archivedAt);
+  }
+
+  async createRestaurant(restaurant: Restaurant, manager: User, passwordHash: string): Promise<void> {
+    this.restaurants.push(restaurant);
+    this.users.push({ ...manager, passwordHash });
+  }
+
+  async updateRestaurant(
+    restaurantId: string,
+    updates: RestaurantUpdate
+  ): Promise<Restaurant | undefined> {
+    const restaurant = this.restaurants.find((candidate) => candidate.id === restaurantId);
+    if (!restaurant) return undefined;
+    const { logoUrl, address, ...rest } = updates;
+    Object.assign(restaurant, rest);
+    if (logoUrl !== undefined) {
+      if (logoUrl === null) delete restaurant.logoUrl;
+      else restaurant.logoUrl = logoUrl;
+    }
+    if (address !== undefined) {
+      if (address === null) delete restaurant.address;
+      else restaurant.address = address;
+    }
+    return restaurant;
+  }
+
+  async setRestaurantArchived(restaurantId: string, archivedAt?: string): Promise<boolean> {
+    const restaurant = this.restaurants.find((candidate) => candidate.id === restaurantId);
+    if (!restaurant) return false;
+    if (archivedAt) {
+      restaurant.archivedAt = archivedAt;
+      for (const session of this.authSessions) {
+        if (session.restaurantId === restaurantId && !session.revokedAt) {
+          session.revokedAt = archivedAt;
+        }
+      }
+    } else delete restaurant.archivedAt;
+    return true;
+  }
+
+  async listSubscriptions(): Promise<Subscription[]> {
+    return [...this.subscriptions];
+  }
+
+  async findUserByEmail(email: string): Promise<StoredUser | undefined> {
+    return this.users.find((user) => user.email?.toLowerCase() === email.toLowerCase());
+  }
+
+  async findUserById(userId: string): Promise<StoredUser | undefined> {
+    return this.users.find((user) => user.id === userId);
+  }
+
+  async listUsers(restaurantId: string): Promise<User[]> {
+    return this.users
+      .filter((user) => user.restaurantId === restaurantId)
+      .map(({ passwordHash: _passwordHash, ...user }) => user);
+  }
+
+  async createUser(user: User, passwordHash: string): Promise<User> {
+    const stored = { ...user, passwordHash };
+    this.users.push(stored);
+    const { passwordHash: _passwordHash, ...publicUser } = stored;
+    return publicUser;
+  }
+
+  async updateUser(
+    userId: string,
+    updates: Partial<User> & { passwordHash?: string }
+  ): Promise<User | undefined> {
+    const user = this.users.find((candidate) => candidate.id === userId);
+    if (!user) return undefined;
+    Object.assign(user, updates);
+    if (updates.active === false || updates.passwordHash !== undefined) {
+      for (const session of this.authSessions) {
+        if (session.userId === userId && !session.revokedAt) {
+          session.revokedAt = new Date().toISOString();
+        }
+      }
+    }
+    const { passwordHash: _passwordHash, ...publicUser } = user;
+    return publicUser;
+  }
+
+  async createAuthSession(session: StoredAuthSession): Promise<void> {
+    this.authSessions.push(session);
+  }
+
+  async findAuthSessionByTokenHash(
+    tokenHash: string
+  ): Promise<StoredAuthSessionWithUser | undefined> {
+    const session = this.authSessions.find((candidate) => candidate.tokenHash === tokenHash);
+    if (!session) return undefined;
+    const user = this.users.find((candidate) => candidate.id === session.userId);
+    if (!user) return undefined;
+    const restaurant = session.restaurantId
+      ? this.restaurants.find((candidate) => candidate.id === session.restaurantId)
+      : undefined;
+    return { ...session, user, restaurantArchived: Boolean(restaurant?.archivedAt) };
+  }
+
+  async revokeAuthSession(tokenHash: string, revokedAt: string): Promise<void> {
+    const session = this.authSessions.find((candidate) => candidate.tokenHash === tokenHash);
+    if (session) session.revokedAt = revokedAt;
+  }
+
   async getRestaurant(restaurantId: string): Promise<Restaurant | undefined> {
-    return this.restaurant.id === restaurantId ? this.restaurant : undefined;
+    return this.restaurants.find(
+      (restaurant) => restaurant.id === restaurantId && !restaurant.archivedAt
+    );
   }
 
   async getMenuData(restaurantId: string): Promise<{ categories: Category[]; dishes: Dish[] }> {

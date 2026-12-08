@@ -2,12 +2,16 @@ export * from '@resto-qr/types';
 
 import type {
   Alert,
+  AuthSession,
   Bill,
   BillScope,
+  CreateRestaurantPayload,
+  CreateStaffUserPayload,
   CreateAlertPayload,
   Device,
   Favorite,
   Guest,
+  LoginPayload,
   Menu,
   RegisterDevicePayload,
   Order,
@@ -21,6 +25,8 @@ import type {
   Subscription,
   Table,
   UpdateOrderStatusPayload,
+  UpdateRestaurantPayload,
+  UpdateStaffUserPayload,
   User,
 } from '@resto-qr/types';
 import { getMockApiClient, getMockRealtimeClient } from './mock';
@@ -89,12 +95,34 @@ export interface ApiClient {
   listTables(restaurantId: string): Promise<Table[]>;
   createTable(restaurantId: string, number: number): Promise<Table>;
   listUsers(restaurantId: string): Promise<User[]>;
+  createUser(restaurantId: string, payload: CreateStaffUserPayload): Promise<User>;
+  updateUser(
+    restaurantId: string,
+    userId: string,
+    payload: UpdateStaffUserPayload
+  ): Promise<User>;
   listAlerts(restaurantId: string): Promise<Alert[]>;
   handleAlert(alertId: string): Promise<void>;
   getStats(restaurantId: string): Promise<StatsSummary>;
 
   // ---- côté admin plateforme ----
-  listRestaurants(): Promise<Restaurant[]>;
+  login(payload: LoginPayload): Promise<AuthSession>;
+  getCurrentUser(): Promise<User | undefined>;
+  logout(): Promise<void>;
+  listRestaurants(includeArchived?: boolean): Promise<Restaurant[]>;
+  createRestaurant(
+    payload: CreateRestaurantPayload
+  ): Promise<{ restaurant: Restaurant; manager: User }>;
+  updateRestaurant(restaurantId: string, payload: UpdateRestaurantPayload): Promise<Restaurant>;
+  archiveRestaurant(restaurantId: string): Promise<Restaurant>;
+  restoreRestaurant(restaurantId: string): Promise<Restaurant>;
+  listRestaurantUsers(restaurantId: string): Promise<User[]>;
+  createRestaurantUser(restaurantId: string, payload: CreateStaffUserPayload): Promise<User>;
+  updateRestaurantUser(
+    restaurantId: string,
+    userId: string,
+    payload: UpdateStaffUserPayload
+  ): Promise<User>;
   listSubscriptions(): Promise<Subscription[]>;
 }
 

@@ -26,3 +26,9 @@ export const badRequest = (message: string): ApiError =>
 export const notFound = (message: string): ApiError => new ApiError(404, message, 'not_found');
 
 export const conflict = (message: string): ApiError => new ApiError(409, message, 'conflict');
+
+export const unauthorized = (message: string = 'Identifiants invalides'): ApiError =>
+  new ApiError(401, message, 'unauthorized');
+
+export const forbidden = (message: string = 'Accès interdit'): ApiError =>
+  new ApiError(403, message, 'forbidden');

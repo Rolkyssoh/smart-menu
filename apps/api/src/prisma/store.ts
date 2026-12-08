@@ -26,10 +26,19 @@ import type {
   PaymentRequest,
   Restaurant,
   Session,
+  Subscription,
   Table,
   TableStatus,
+  User,
 } from '@resto-qr/types';
-import type { Store } from '../core/store.ts';
+import {
+  StoreConflictError,
+  type RestaurantUpdate,
+  type Store,
+  type StoredAuthSession,
+  type StoredAuthSessionWithUser,
+  type StoredUser,
+} from '../core/store.ts';
 
 // ---------------------------------------------------------------------------
 // Conversions base → contrat
@@ -62,11 +71,52 @@ const toRestaurant = (row: Prisma.RestaurantGetPayload<Record<string, never>>): 
   currency: row.currency,
   logoUrl: row.logoUrl ?? undefined,
   address: row.address ?? undefined,
+  archivedAt: row.archivedAt?.toISOString(),
   settings: {
     alertDelaySeconds: row.alertDelaySeconds,
     cancellationRules: row.cancellationRules,
   },
 });
+
+const toUser = (row: Prisma.UserGetPayload<Record<string, never>>): User => ({
+  id: row.id,
+  email: row.email ?? undefined,
+  restaurantId: row.restaurantId ?? undefined,
+  role: row.role,
+  name: row.name,
+  active: row.active,
+});
+
+const toStoredUser = (
+  row: Prisma.UserGetPayload<Record<string, never>>
+): StoredUser => ({
+  ...toUser(row),
+  passwordHash: row.passwordHash ?? undefined,
+});
+
+const toStoredAuthSession = (
+  row: Prisma.AuthSessionGetPayload<{ include: { user: true; restaurant: true } }>
+): StoredAuthSessionWithUser => ({
+  id: row.id,
+  userId: row.userId,
+  restaurantId: row.restaurantId ?? undefined,
+  tokenHash: row.tokenHash,
+  expiresAt: row.expiresAt.toISOString(),
+  revokedAt: row.revokedAt?.toISOString(),
+  user: toStoredUser(row.user),
+  restaurantArchived: Boolean(row.restaurant?.archivedAt),
+});
+
+function isUniqueConstraintError(error: unknown): boolean {
+  return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
+}
+
+function rethrowWriteError(error: unknown): never {
+  if (isUniqueConstraintError(error)) {
+    throw new StoreConflictError('A restaurant slug or account email is already in use');
+  }
+  throw error;
+}
 
 const toIngredient = (row: Prisma.IngredientGetPayload<Record<string, never>>): Ingredient => ({
   id: row.id,
@@ -188,6 +238,17 @@ const toPaymentRequest = (
   createdAt: row.createdAt.toISOString(),
 });
 
+const toSubscription = (
+  row: Prisma.SubscriptionGetPayload<Record<string, never>>
+): Subscription => ({
+  id: row.id,
+  restaurantId: row.restaurantId,
+  plan: row.plan,
+  status: row.status,
+  startedAt: row.startedAt.toISOString(),
+  renewsAt: row.renewsAt.toISOString(),
+});
+
 const ORDER_INCLUDE = {
   lines: { include: { addedIngredients: true } },
   history: true,
@@ -200,8 +261,192 @@ const ORDER_INCLUDE = {
 export class PrismaStore implements Store {
   constructor(private readonly prisma: PrismaClient) {}
 
+  async listRestaurants(includeArchived = false): Promise<Restaurant[]> {
+    const rows = await this.prisma.restaurant.findMany({
+      where: includeArchived ? undefined : { archivedAt: null },
+      orderBy: { name: 'asc' },
+    });
+    return rows.map(toRestaurant);
+  }
+
+  async createRestaurant(restaurant: Restaurant, manager: User, passwordHash: string): Promise<void> {
+    try {
+      await this.prisma.$transaction(async (transaction) => {
+        await transaction.restaurant.create({
+          data: {
+            id: restaurant.id,
+            name: restaurant.name,
+            slug: restaurant.slug,
+            currency: restaurant.currency,
+            logoUrl: restaurant.logoUrl ?? null,
+            address: restaurant.address ?? null,
+            alertDelaySeconds: restaurant.settings.alertDelaySeconds,
+            cancellationRules: restaurant.settings.cancellationRules,
+          },
+        });
+        await transaction.user.create({
+          data: {
+            id: manager.id,
+            restaurantId: restaurant.id,
+            role: manager.role,
+            name: manager.name,
+            email: manager.email,
+            passwordHash,
+            active: manager.active,
+          },
+        });
+      });
+    } catch (error) {
+      rethrowWriteError(error);
+    }
+  }
+
+  async updateRestaurant(
+    restaurantId: string,
+    updates: RestaurantUpdate
+  ): Promise<Restaurant | undefined> {
+    const data: Prisma.RestaurantUpdateInput = {};
+    if (updates.name !== undefined) data.name = updates.name;
+    if (updates.slug !== undefined) data.slug = updates.slug;
+    if (updates.currency !== undefined) data.currency = updates.currency;
+    if (updates.logoUrl !== undefined) data.logoUrl = updates.logoUrl;
+    if (updates.address !== undefined) data.address = updates.address;
+    if (updates.settings !== undefined) {
+      data.alertDelaySeconds = updates.settings.alertDelaySeconds;
+      data.cancellationRules = updates.settings.cancellationRules;
+    }
+    try {
+      const { count } = await this.prisma.restaurant.updateMany({
+        where: { id: restaurantId },
+        data,
+      });
+      if (!count) return undefined;
+      const row = await this.prisma.restaurant.findUnique({ where: { id: restaurantId } });
+      return row ? toRestaurant(row) : undefined;
+    } catch (error) {
+      rethrowWriteError(error);
+    }
+  }
+
+  async setRestaurantArchived(restaurantId: string, archivedAt?: string): Promise<boolean> {
+    return this.prisma.$transaction(async (transaction) => {
+      const { count } = await transaction.restaurant.updateMany({
+        where: { id: restaurantId },
+        data: { archivedAt: archivedAt ? new Date(archivedAt) : null },
+      });
+      if (count && archivedAt) {
+        await transaction.authSession.updateMany({
+          where: { restaurantId, revokedAt: null },
+          data: { revokedAt: new Date(archivedAt) },
+        });
+      }
+      return count > 0;
+    });
+  }
+
+  async listSubscriptions(): Promise<Subscription[]> {
+    const rows = await this.prisma.subscription.findMany({ orderBy: { startedAt: 'desc' } });
+    return rows.map(toSubscription);
+  }
+
+  async findUserByEmail(email: string): Promise<StoredUser | undefined> {
+    const row = await this.prisma.user.findUnique({ where: { email } });
+    return row ? toStoredUser(row) : undefined;
+  }
+
+  async findUserById(userId: string): Promise<StoredUser | undefined> {
+    const row = await this.prisma.user.findUnique({ where: { id: userId } });
+    return row ? toStoredUser(row) : undefined;
+  }
+
+  async listUsers(restaurantId: string): Promise<User[]> {
+    const rows = await this.prisma.user.findMany({
+      where: { restaurantId },
+      orderBy: { name: 'asc' },
+    });
+    return rows.map(toUser);
+  }
+
+  async createUser(user: User, passwordHash: string): Promise<User> {
+    try {
+      const row = await this.prisma.user.create({
+        data: {
+          id: user.id,
+          restaurantId: user.restaurantId,
+          role: user.role,
+          name: user.name,
+          email: user.email,
+          passwordHash,
+          active: user.active,
+        },
+      });
+      return toUser(row);
+    } catch (error) {
+      rethrowWriteError(error);
+    }
+  }
+
+  async updateUser(
+    userId: string,
+    updates: Partial<User> & { passwordHash?: string }
+  ): Promise<User | undefined> {
+    const data: Prisma.UserUpdateInput = {};
+    if (updates.name !== undefined) data.name = updates.name;
+    if (updates.email !== undefined) data.email = updates.email;
+    if (updates.active !== undefined) data.active = updates.active;
+    if (updates.passwordHash !== undefined) data.passwordHash = updates.passwordHash;
+    try {
+      return await this.prisma.$transaction(async (transaction) => {
+        const { count } = await transaction.user.updateMany({ where: { id: userId }, data });
+        if (!count) return undefined;
+        if (updates.active === false || updates.passwordHash !== undefined) {
+          await transaction.authSession.updateMany({
+            where: { userId, revokedAt: null },
+            data: { revokedAt: new Date() },
+          });
+        }
+        const row = await transaction.user.findUnique({ where: { id: userId } });
+        return row ? toUser(row) : undefined;
+      });
+    } catch (error) {
+      rethrowWriteError(error);
+    }
+  }
+
+  async createAuthSession(session: StoredAuthSession): Promise<void> {
+    await this.prisma.authSession.create({
+      data: {
+        id: session.id,
+        userId: session.userId,
+        restaurantId: session.restaurantId,
+        tokenHash: session.tokenHash,
+        expiresAt: new Date(session.expiresAt),
+        revokedAt: session.revokedAt ? new Date(session.revokedAt) : null,
+      },
+    });
+  }
+
+  async findAuthSessionByTokenHash(
+    tokenHash: string
+  ): Promise<StoredAuthSessionWithUser | undefined> {
+    const row = await this.prisma.authSession.findUnique({
+      where: { tokenHash },
+      include: { user: true, restaurant: true },
+    });
+    return row ? toStoredAuthSession(row) : undefined;
+  }
+
+  async revokeAuthSession(tokenHash: string, revokedAt: string): Promise<void> {
+    await this.prisma.authSession.updateMany({
+      where: { tokenHash, revokedAt: null },
+      data: { revokedAt: new Date(revokedAt) },
+    });
+  }
+
   async getRestaurant(restaurantId: string): Promise<Restaurant | undefined> {
-    const row = await this.prisma.restaurant.findUnique({ where: { id: restaurantId } });
+    const row = await this.prisma.restaurant.findFirst({
+      where: { id: restaurantId, archivedAt: null },
+    });
     return row ? toRestaurant(row) : undefined;
   }
 

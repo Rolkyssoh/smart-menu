@@ -1,11 +1,15 @@
 import type {
   Alert,
+  AuthSession,
   Bill,
   BillScope,
+  CreateRestaurantPayload,
+  CreateStaffUserPayload,
   CreateAlertPayload,
   Device,
   Favorite,
   Guest,
+  LoginPayload,
   Menu,
   RegisterDevicePayload,
   Order,
@@ -19,11 +23,14 @@ import type {
   Subscription,
   Table,
   UpdateOrderStatusPayload,
+  UpdateRestaurantPayload,
+  UpdateStaffUserPayload,
   User,
 } from '@resto-qr/types';
 import type { ApiClient, RealtimeClient, RealtimeEvent } from './index';
 
 const BASE_URL = '/api';
+const ACCESS_TOKEN_KEY = 'resto-qr.access-token';
 // URL du canal temps réel (à configurer selon l'environnement de déploiement).
 const WS_URL = 'ws://localhost:8080';
 
@@ -33,12 +40,59 @@ const WS_URL = 'ws://localhost:8080';
  */
 export class HttpApiClient implements ApiClient {
   private async request<T>(path: string, init?: RequestInit): Promise<T> {
-    const res = await fetch(`${BASE_URL}${path}`, {
-      headers: { 'Content-Type': 'application/json' },
-      ...init,
+    const headers = new Headers(init?.headers);
+    headers.set('Content-Type', 'application/json');
+    const token = this.getStoredToken();
+    if (token) headers.set('Authorization', `Bearer ${token}`);
+
+    const res = await fetch(`${BASE_URL}${path}`, { ...init, headers });
+    const responseText = await res.text();
+    if (!res.ok) {
+      if (res.status === 401) this.clearStoredToken();
+      let message = `HTTP ${res.status} ${res.statusText}`;
+      if (responseText) {
+        const body = JSON.parse(responseText) as { message?: unknown };
+        if (typeof body.message === 'string') message = body.message;
+      }
+      throw new Error(message);
+    }
+    if (!responseText) return undefined as T;
+    return JSON.parse(responseText) as T;
+  }
+
+  private getStoredToken(): string | null {
+    return typeof window === 'undefined'
+      ? null
+      : window.sessionStorage.getItem(ACCESS_TOKEN_KEY);
+  }
+
+  private clearStoredToken(): void {
+    if (typeof window !== 'undefined') window.sessionStorage.removeItem(ACCESS_TOKEN_KEY);
+  }
+
+  async login(payload: LoginPayload): Promise<AuthSession> {
+    const session = await this.request<AuthSession>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(payload),
     });
-    if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText}`);
-    return (await res.json()) as T;
+    if (typeof window !== 'undefined') {
+      window.sessionStorage.setItem(ACCESS_TOKEN_KEY, session.accessToken);
+    }
+    return session;
+  }
+
+  async getCurrentUser(): Promise<User | undefined> {
+    if (!this.getStoredToken()) return undefined;
+    return this.request<User>('/auth/me');
+  }
+
+  async logout(): Promise<void> {
+    if (!this.getStoredToken()) return;
+    try {
+      await this.request<void>('/auth/logout', { method: 'POST' });
+    } finally {
+      this.clearStoredToken();
+    }
   }
 
   getMenu(restaurantId: string) {
@@ -159,6 +213,18 @@ export class HttpApiClient implements ApiClient {
   listUsers(restaurantId: string) {
     return this.request<User[]>(`/restaurants/${restaurantId}/users`);
   }
+  createUser(restaurantId: string, payload: CreateStaffUserPayload) {
+    return this.request<User>(`/restaurants/${restaurantId}/users`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+  updateUser(restaurantId: string, userId: string, payload: UpdateStaffUserPayload) {
+    return this.request<User>(`/restaurants/${restaurantId}/users/${userId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  }
   listAlerts(restaurantId: string) {
     return this.request<Alert[]>(`/restaurants/${restaurantId}/alerts`);
   }
@@ -168,11 +234,53 @@ export class HttpApiClient implements ApiClient {
   getStats(restaurantId: string) {
     return this.request<StatsSummary>(`/restaurants/${restaurantId}/stats`);
   }
-  listRestaurants() {
-    return this.request<Restaurant[]>(`/restaurants`);
+  listRestaurants(includeArchived = false) {
+    const params = new URLSearchParams({ includeArchived: String(includeArchived) });
+    return this.request<Restaurant[]>(`/admin/restaurants?${params.toString()}`);
+  }
+  createRestaurant(payload: CreateRestaurantPayload) {
+    return this.request<{ restaurant: Restaurant; manager: User }>('/admin/restaurants', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+  updateRestaurant(restaurantId: string, payload: UpdateRestaurantPayload) {
+    return this.request<Restaurant>(`/admin/restaurants/${restaurantId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  }
+  archiveRestaurant(restaurantId: string) {
+    return this.request<Restaurant>(`/admin/restaurants/${restaurantId}/archive`, {
+      method: 'POST',
+    });
+  }
+  restoreRestaurant(restaurantId: string) {
+    return this.request<Restaurant>(`/admin/restaurants/${restaurantId}/restore`, {
+      method: 'POST',
+    });
+  }
+  listRestaurantUsers(restaurantId: string) {
+    return this.request<User[]>(`/admin/restaurants/${restaurantId}/users`);
+  }
+  createRestaurantUser(restaurantId: string, payload: CreateStaffUserPayload) {
+    return this.request<User>(`/admin/restaurants/${restaurantId}/users`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+  updateRestaurantUser(
+    restaurantId: string,
+    userId: string,
+    payload: UpdateStaffUserPayload
+  ) {
+    return this.request<User>(`/admin/restaurants/${restaurantId}/users/${userId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
   }
   listSubscriptions() {
-    return this.request<Subscription[]>(`/subscriptions`);
+    return this.request<Subscription[]>(`/admin/subscriptions`);
   }
 }
 

@@ -135,8 +135,10 @@ model Restaurant {
   cancellationRules String @default("")
 
   createdAt DateTime @default(now())
+  archivedAt DateTime?
 
   users         User[]
+  authSessions  AuthSession[]
   tables        Table[]
   categories    Category[]
   dishes        Dish[]
@@ -155,13 +157,31 @@ model User {
   restaurant   Restaurant? @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
   role         Role
   name         String
+  email        String?     @unique
+  passwordHash String?
   active       Boolean     @default(true)
   createdAt    DateTime    @default(now())
 
-  devices Device[]
+  devices      Device[]
+  authSessions AuthSession[]
 
   @@index([restaurantId])
   @@map("users")
+}
+
+model AuthSession {
+  id           String     @id @default(cuid())
+  userId       String
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  restaurantId String?
+  restaurant   Restaurant? @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  tokenHash    String     @unique
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  createdAt    DateTime   @default(now())
+
+  @@index([userId, expiresAt])
+  @@map("auth_sessions")
 }
 
 model Table {

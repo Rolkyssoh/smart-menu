@@ -2,10 +2,10 @@
 
 Application de commande par QR code pour restaurants (cahier des charges v1.1).
 Monorepo **Nx + pnpm**, React 19 + TypeScript + Vite. Le front tourne sur une façade
-typée avec implémentation **mock in-memory** (et MSW), remplaçable par du HTTP. Les
+typée : le client utilise le mock in-memory (et MSW), les apps admin/restaurant le HTTP. Les
 **règles métier partagées** vivent dans `packages/domain`. Le **serveur** (`apps/api`)
 implémente le cœur métier par-dessus ces règles et expose une couche HTTP Nest
-(typecheckée ici, exécutable après compilation hors sandbox).
+(compilée et exécutable).
 
 ## Carte du dépôt
 
@@ -14,17 +14,17 @@ implémente le cœur métier par-dessus ces règles et expose une couche HTTP Ne
 | `apps/client` | PWA mobile : scan QR → menu → plat → panier → commande → « Je paie » |
 | `apps/restaurant` | terminal serveur/cuisine + back-office gérant (routage par rôle) |
 | `apps/admin` | super admin plateforme : restaurants, abonnements |
-| `apps/api/src/core` | **cœur du serveur** (menu, sessions, commandes, addition, alertes) — testé in-process |
-| `apps/api/src/http` | **couche HTTP Nest** (22 routes) — compilée par `tsc` (`tsconfig.build.json`), lancée par `pnpm dev:api` |
-| `apps/api/prisma/schema.prisma` | **schéma Prisma** (18 tables, 13 enums) — miroir de `packages/types` |
-| `apps/api/src/prisma/store.ts` | implémentation **Prisma** du port `Store` — typecheckée, jamais exécutée contre une base |
+| `apps/api/src/core` | **cœur du serveur** (menu, sessions, commandes, addition, alertes, auth, stats) — testé in-process |
+| `apps/api/src/http` | **couche HTTP Nest** (auth, RBAC, CRUD restaurants/comptes + routes métier) — compilée par `tsc`, lancée par `pnpm dev:api` |
+| `apps/api/prisma/schema.prisma` | **schéma Prisma** (19 tables, 13 enums) — miroir de `packages/types` |
+| `apps/api/src/prisma/store.ts` | implémentation **Prisma** du port `Store` — utilisée par l'API PostgreSQL |
 | `docker-compose.yml` | PostgreSQL local (dev) — `docker compose up -d` |
 | `apps/api/tests/` | preuve de comportement du serveur (runner in-process, comme le client) |
 | `packages/domain/src/index.ts` | **règles métier pures** (prix/RG6, flux de statuts, validation, addition) — une seule implémentation |
 | `packages/api-client/src/index.ts` | façade `ApiClient` / `RealtimeClient` |
 | `packages/api-client/src/mock.ts` | **données de démo** + implémentation de la façade (règles déléguées à `packages/domain`) |
 | `packages/api-client/src/msw.ts` | mêmes règles exposées en HTTP (`startMockWorker`) |
-| `packages/api-client/src/http.ts` | implémentation HTTP/WS réelle (non branchée) |
+| `packages/api-client/src/http.ts` | implémentation HTTP/WS réelle (admin et restaurant utilisent HTTP) |
 | `packages/ui` | design system (tokens CSS + composants) |
 | `packages/i18n` | FR / EN / AR / ES + RTL (arabe) |
 | `packages/config` | constantes (ports, ids de démo) + preset ESLint |

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from '@resto-qr/i18n';
 import { EmptyState, Spinner, StatusBadge } from '@resto-qr/ui';
 import type { Order, OrderStatus } from '@resto-qr/types';
-import { api, realtime, RESTAURANT_ID } from '../api';
+import { api, realtime } from '../api';
 import { useAuth } from '../store';
 import { TablePill } from '../components/Layout';
 import { ClockIcon } from '../components/Icons';
@@ -43,13 +43,20 @@ function SummaryCard({ label, value, tone }: { label: string; value: number; ton
 
 export function Orders() {
   const { t } = useTranslation();
-  const { role } = useAuth();
+  const { role, restaurantId } = useAuth();
   const [orders, setOrders] = useState<Order[] | null>(null);
   const [filter, setFilter] = useState<OrderStatus | 'all'>('all');
+  const [error, setError] = useState('');
 
-  const refresh = useCallback(() => {
-    api.listOrders(RESTAURANT_ID).then(setOrders);
-  }, []);
+  const refresh = useCallback(async () => {
+    if (!restaurantId) return;
+    try {
+      setOrders(await api.listOrders(restaurantId));
+      setError('');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : t('common.error'));
+    }
+  }, [restaurantId, t]);
 
   useEffect(() => {
     refresh();
@@ -77,9 +84,25 @@ export function Orders() {
   const visible = orders.filter((o) => (filter === 'all' ? true : o.status === filter));
 
   const transition = async (order: Order, status: OrderStatus) => {
-    await api.updateOrderStatus(RESTAURANT_ID, order.id, { status });
-    refresh();
+    if (!restaurantId) return;
+    try {
+      await api.updateOrderStatus(restaurantId, order.id, { status });
+      await refresh();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : t('common.error'));
+    }
   };
+
+  if (error && !orders) {
+    return (
+      <div className="p-5 text-sm text-red-700" role="alert">
+        <p>{error}</p>
+        <button type="button" onClick={() => void refresh()} className="mt-2 underline">
+          {t('common.retry')}
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div>
@@ -90,6 +113,7 @@ export function Orders() {
             {inProgress} {t('restaurant.inProgress')}
           </p>
         </div>
+        {error && <p role="alert" className="mx-5 mt-3 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
         <button
           type="button"
           onClick={refresh}

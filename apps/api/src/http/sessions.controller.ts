@@ -2,15 +2,30 @@
  * Sessions de table, convives et addition.
  * Routes : `packages/api-client/src/http.ts` (sessions, guests, close, bill).
  */
-import { Body, Controller, Delete, Get, Inject, Param, Post, Query } from '@nestjs/common';
-import type { Bill, BillScope, Guest, Session } from '@resto-qr/types';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Inject,
+  Param,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import type { Bill, BillScope, Guest, Session, User } from '@resto-qr/types';
+import { AuthCore } from '../core/auth.ts';
 import type { ApiCore } from '../core/index.ts';
 import { notFound } from '../core/errors.ts';
-import { API_CORE } from './api-core.provider.ts';
+import { API_CORE, AUTH_CORE } from './api-core.provider.ts';
+import { AuthGuard, CurrentUser, Roles, RolesGuard } from './auth.ts';
 
 @Controller()
 export class SessionsController {
-  constructor(@Inject(API_CORE) private readonly core: ApiCore) {}
+  constructor(
+    @Inject(API_CORE) private readonly core: ApiCore,
+    @Inject(AUTH_CORE) private readonly auth: AuthCore
+  ) {}
 
   @Post('api/restaurants/:restaurantId/sessions')
   createSession(
@@ -41,7 +56,13 @@ export class SessionsController {
   }
 
   @Post('api/sessions/:sessionId/close')
-  closeSession(@Param('sessionId') sessionId: string): Promise<Session> {
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles('manager', 'server')
+  async closeSession(
+    @Param('sessionId') sessionId: string,
+    @CurrentUser() user: User
+  ): Promise<Session> {
+    await this.auth.assertSessionAccess(user, sessionId);
     return this.core.closeSession(sessionId);
   }
 
