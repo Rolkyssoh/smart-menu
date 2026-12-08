@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@resto-qr/domain": "workspace:*",
     "msw": "^2.7.0"
   },
   "devDependencies": {

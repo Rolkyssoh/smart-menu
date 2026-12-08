@@ -4,11 +4,13 @@
  *
  * Un seul point d'entrée pour répondre à « est-ce que ça marche ? » :
  *   1. env        — Node + dépendances installées
- *   2. typecheck  — tsc --noEmit sur les 8 projets (sans passer par Nx)
+ *   2. typecheck  — tsc --noEmit sur les 10 projets (sans passer par Nx)
  *   3. lint       — ESLint (config partagée)
  *   4. test       — test de comportement du mock (node:test, in-process)
- *   5. unit       — tests unitaires de l'app client (node:test, in-process)
- *   6. build      — vite build des 3 apps (sauté si l'environnement bloque les process enfants)
+ *   5. domain     — règles métier partagées, packages/domain (node:test, in-process)
+ *   6. unit       — tests unitaires de l'app client (node:test, in-process)
+ *   7. api        — cœur du serveur, apps/api (node:test, in-process)
+ *   8. build      — vite build des 3 apps (sauté si l'environnement bloque les process enfants)
  *
  * Codes de sortie :
  *   0 = tout est vert → on peut dire « terminé »
@@ -39,6 +41,7 @@ const selected = (id) => (!only || only.includes(id)) && !skip.has(id);
 
 const PROJECTS = [
   'packages/types',
+  'packages/domain',
   'packages/config',
   'packages/i18n',
   'packages/ui',
@@ -46,6 +49,7 @@ const PROJECTS = [
   'apps/client',
   'apps/restaurant',
   'apps/admin',
+  'apps/api',
 ];
 const APPS = ['apps/client', 'apps/restaurant', 'apps/admin'];
 
@@ -119,7 +123,7 @@ run({ id: 'env', label: 'environnement (Node, dépendances)' }, () => {
 });
 
 // 2. typecheck -------------------------------------------------------------
-run({ id: 'typecheck', label: 'typecheck (8 projets, tsc --noEmit)' }, () => {
+run({ id: 'typecheck', label: 'typecheck (10 projets, tsc --noEmit)' }, () => {
   const tsc = nodeBin('typescript/bin/tsc');
   const failed = [];
   for (const project of PROJECTS) {
@@ -168,7 +172,29 @@ run({ id: 'test', label: 'test de comportement (mock ApiClient)' }, () => {
   return { status: 'PASS', detail: 'règles métier du mock vérifiées' };
 });
 
-// 5. tests unitaires de l'app client (TDD) ---------------------------------
+// 5. règles métier partagées (domain) --------------------------------------
+run({ id: 'domain', label: 'règles métier partagées (packages/domain)' }, () => {
+  const testFile = join(ROOT, 'tests', 'domain.test.ts');
+  if (!existsSync(testFile)) {
+    return {
+      status: 'FAIL',
+      detail: 'tests/domain.test.ts manquant : aucune preuve des règles partagées',
+    };
+  }
+  const args = [];
+  if (NODE_MAJOR === 22) args.push('--experimental-strip-types');
+  args.push(testFile);
+  const r = spawn(NODE, args);
+  if (r.status !== 0) {
+    return {
+      status: 'FAIL',
+      detail: 'une règle partagée est cassée → voir les assertions ci-dessus (fichier:ligne)',
+    };
+  }
+  return { status: 'PASS', detail: 'prix (RG6), statuts et addition vérifiés' };
+});
+
+// 6. tests unitaires de l'app client (TDD) ---------------------------------
 run({ id: 'unit', label: 'tests unitaires client (TDD)' }, () => {
   const testsDir = join(ROOT, 'apps', 'client', 'tests');
   const runner = join(testsDir, 'run.ts');
@@ -196,7 +222,35 @@ run({ id: 'unit', label: 'tests unitaires client (TDD)' }, () => {
   return { status: 'PASS', detail: 'backlog + tests unitaires client' };
 });
 
-// 6. build -----------------------------------------------------------------
+// 7. tests du serveur (TDD) ------------------------------------------------
+run({ id: 'api', label: 'tests serveur (apps/api)' }, () => {
+  const testsDir = join(ROOT, 'apps', 'api', 'tests');
+  const runner = join(testsDir, 'run.ts');
+  if (!existsSync(runner)) {
+    return { status: 'FAIL', detail: 'apps/api/tests/run.ts manquant' };
+  }
+  const tsc = nodeBin('typescript/bin/tsc');
+  const tc = spawn(NODE, [tsc, '--noEmit', '-p', testsDir]);
+  if (tc.status !== 0) {
+    return {
+      status: 'FAIL',
+      detail: 'typecheck des tests serveur en échec → voir les erreurs ci-dessus',
+    };
+  }
+  const args = [];
+  if (NODE_MAJOR === 22) args.push('--experimental-strip-types');
+  args.push(runner);
+  const r = spawn(NODE, args);
+  if (r.status !== 0) {
+    return {
+      status: 'FAIL',
+      detail: 'un comportement serveur attendu est cassé → voir les assertions ci-dessus',
+    };
+  }
+  return { status: 'PASS', detail: 'menu, sessions, commandes, addition, alertes' };
+});
+
+// 8. build -----------------------------------------------------------------
 run({ id: 'build', label: 'build (vite build x3)' }, () => {
   if (pipesBlocked) {
     return {

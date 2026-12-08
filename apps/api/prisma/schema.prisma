@@ -1,0 +1,447 @@
+// Schéma Prisma du serveur resto-qr (PostgreSQL).
+//
+// Source de vérité du DOMAINE : `packages/types/src/index.ts` (contrat partagé).
+// Ce schéma doit rester aligné sur ces types. Trois conventions de mapping :
+//
+//  - `LocalizedText { fr, en?, ar?, es? }` → colonne `Json` (souple : ajouter une
+//    langue ne demande pas de migration) ;
+//  - les montants (`price`, `total`, `unitPrice`, …) sont des `Decimal(10,2)` côté
+//    base, convertis en `number` (MAD) par le repository avant de sortir de l'API —
+//    le contrat expose des `number`, jamais des chaînes formatées ;
+//  - les libellés figés au moment de la commande (`OrderLine.dishName`,
+//    `OrderLineIngredient.name`, `Order.tableNumber`) sont **dénormalisés** : une
+//    commande passée ne doit pas changer si le menu est modifié plus tard.
+//
+// L'état actuel du serveur est en mémoire (`apps/api/src/core/store.ts`) ; ce schéma
+// prépare le remplacement du store par des repositories Prisma.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Enums — recopiés depuis packages/types (aucune valeur inventée)
+// ---------------------------------------------------------------------------
+
+enum OrderStatus {
+  draft
+  received
+  in_preparation
+  ready
+  served
+  cancelled
+  refused
+}
+
+enum ValidationStatus {
+  pending
+  approved
+  refused
+}
+
+enum Role {
+  client
+  server
+  kitchen
+  manager
+  platform_admin
+}
+
+enum PaymentMode {
+  cash
+  card
+}
+
+enum PaymentScope {
+  table
+  guest
+  guests
+}
+
+enum PaymentRequestStatus {
+  sent
+  waiter_on_the_way
+  paid
+}
+
+enum Currency {
+  MAD
+  EUR
+  USD
+}
+
+enum Allergen {
+  gluten
+  lactose
+  nuts
+  eggs
+  fish
+  shellfish
+  soy
+  celery
+  mustard
+  sesame
+  sulfites
+}
+
+enum TableStatus {
+  free
+  occupied
+  closed
+}
+
+enum AlertType {
+  call_waiter
+  bill_request
+  payment_request
+  order_timeout
+}
+
+enum SubscriptionPlan {
+  basic
+  advanced
+}
+
+enum SubscriptionStatus {
+  trial
+  active
+  suspended
+}
+
+enum DeviceType {
+  client
+  staff
+}
+
+// ---------------------------------------------------------------------------
+// Restaurant & salle
+// ---------------------------------------------------------------------------
+
+model Restaurant {
+  id      String   @id @default(cuid())
+  name    String
+  slug    String   @unique
+  currency Currency @default(MAD)
+  logoUrl String?
+  address String?
+
+  // `RestaurantSettings` aplati : le repository recompose l'objet attendu par le contrat.
+  alertDelaySeconds Int    @default(120)
+  cancellationRules String @default("")
+
+  createdAt DateTime @default(now())
+
+  users         User[]
+  tables        Table[]
+  categories    Category[]
+  dishes        Dish[]
+  ingredients   Ingredient[]
+  sessions      Session[]
+  orders        Order[]
+  alerts        Alert[]
+  subscriptions Subscription[]
+
+  @@map("restaurants")
+}
+
+model User {
+  id           String      @id @default(cuid())
+  restaurantId String?
+  restaurant   Restaurant? @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  role         Role
+  name         String
+  active       Boolean     @default(true)
+  createdAt    DateTime    @default(now())
+
+  devices Device[]
+
+  @@index([restaurantId])
+  @@map("users")
+}
+
+model Table {
+  id           String      @id @default(cuid())
+  restaurantId String
+  restaurant   Restaurant  @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  number       Int
+  qrCodeUrl    String
+  status       TableStatus @default(free)
+
+  sessions Session[]
+
+  @@unique([restaurantId, number])
+  @@map("tables")
+}
+
+// ---------------------------------------------------------------------------
+// Carte
+// ---------------------------------------------------------------------------
+
+model Category {
+  id           String     @id @default(cuid())
+  restaurantId String
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  name         Json // LocalizedText
+  position     Int
+
+  dishes Dish[]
+
+  @@index([restaurantId, position])
+  @@map("categories")
+}
+
+model Ingredient {
+  id           String      @id @default(cuid())
+  restaurantId String
+  restaurant   Restaurant  @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  name         Json // LocalizedText
+  price        Decimal     @db.Decimal(10, 2)
+  removable    Boolean     @default(true)
+  optional     Boolean     @default(false)
+  allergen     Allergen?
+  available    Boolean     @default(true)
+
+  dishes DishIngredient[]
+
+  @@index([restaurantId])
+  @@map("ingredients")
+}
+
+model Dish {
+  id           String     @id @default(cuid())
+  restaurantId String
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  categoryId   String
+  category     Category   @relation(fields: [categoryId], references: [id])
+  name         Json // LocalizedText
+  description  Json // LocalizedText
+  price        Decimal    @db.Decimal(10, 2)
+  photoUrl     String?
+  allergens    Allergen[]
+  available    Boolean    @default(true)
+  rating       Float?
+  reviewCount  Int?
+
+  // `Dish.ingredients: Ingredient[]` du contrat = cette table de jointure, ordonnée.
+  ingredients DishIngredient[]
+  orderLines  OrderLine[]
+  favorites   Favorite[]
+
+  @@index([restaurantId, categoryId])
+  @@map("dishes")
+}
+
+model DishIngredient {
+  dishId       String
+  dish         Dish       @relation(fields: [dishId], references: [id], onDelete: Cascade)
+  ingredientId String
+  ingredient   Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Cascade)
+  position     Int        @default(0)
+
+  @@id([dishId, ingredientId])
+  @@map("dish_ingredients")
+}
+
+// ---------------------------------------------------------------------------
+// Session de table
+// ---------------------------------------------------------------------------
+
+model Session {
+  id           String     @id @default(cuid())
+  restaurantId String
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  tableId      String?
+  table        Table?     @relation(fields: [tableId], references: [id])
+  createdAt    DateTime   @default(now())
+  expiresAt    DateTime
+  closedAt     DateTime?
+
+  guests Guest[]
+  orders Order[]
+
+  @@index([restaurantId, closedAt])
+  @@map("sessions")
+}
+
+model Guest {
+  id        String  @id @default(cuid())
+  sessionId String
+  session   Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  name      String
+
+  orders Order[]
+
+  @@index([sessionId])
+  @@map("guests")
+}
+
+// ---------------------------------------------------------------------------
+// Commandes
+// ---------------------------------------------------------------------------
+
+model Order {
+  id           String     @id @default(cuid())
+  // Numéro lisible côté salle, séquentiel **par restaurant**.
+  number       Int
+  restaurantId String
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  sessionId String?
+  session   Session? @relation(fields: [sessionId], references: [id])
+  guestId   String?
+  guest     Guest?   @relation(fields: [guestId], references: [id])
+
+  // Snapshots : une commande reste vraie même si la table ou l'appareil change.
+  tableId      String?
+  tableNumber  Int?
+  deviceId     String?
+
+  status     OrderStatus       @default(received)
+  validation ValidationStatus?
+  total      Decimal           @db.Decimal(10, 2)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  lines           OrderLine[]
+  history         OrderStatusChange[]
+  paymentRequests PaymentRequest[]
+
+  @@unique([restaurantId, number])
+  @@index([restaurantId, createdAt])
+  @@index([sessionId])
+  @@map("orders")
+}
+
+model OrderLine {
+  id      String @id @default(cuid())
+  orderId String
+  order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  dishId  String
+  dish    Dish   @relation(fields: [dishId], references: [id])
+
+  // Libellé figé au moment de la commande.
+  dishName           String
+  quantity           Int
+  removedIngredients String[] // noms des ingrédients retirés (« sans oignon »)
+  note               String?
+  unitPrice          Decimal  @db.Decimal(10, 2)
+  lineTotal          Decimal  @db.Decimal(10, 2)
+  unavailable        Boolean  @default(false)
+
+  addedIngredients OrderLineIngredient[]
+
+  @@index([orderId])
+  @@map("order_lines")
+}
+
+model OrderLineIngredient {
+  id           String    @id @default(cuid())
+  lineId       String
+  line         OrderLine @relation(fields: [lineId], references: [id], onDelete: Cascade)
+  ingredientId String
+  // Snapshot : nom et surcharge au moment de la commande.
+  name         String
+  quantity     Int
+  surcharge    Decimal   @db.Decimal(10, 2)
+
+  @@index([lineId])
+  @@map("order_line_ingredients")
+}
+
+model OrderStatusChange {
+  id      String      @id @default(cuid())
+  orderId String
+  order   Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  status  OrderStatus
+  at      DateTime    @default(now())
+  by      String? // « client » | « personnel » | identifiant d'utilisateur
+  reason  String? // motif pour cancelled / refused
+
+  @@index([orderId, at])
+  @@map("order_status_changes")
+}
+
+// ---------------------------------------------------------------------------
+// Paiement & alertes
+// ---------------------------------------------------------------------------
+
+model PaymentRequest {
+  id          String               @id @default(cuid())
+  orderId     String
+  order       Order                @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  tableNumber Int?
+  guestId     String?
+  mode        PaymentMode
+  scope       PaymentScope
+  status      PaymentRequestStatus @default(sent)
+  createdAt   DateTime             @default(now())
+
+  @@index([orderId])
+  @@map("payment_requests")
+}
+
+model Alert {
+  id           String     @id @default(cuid())
+  restaurantId String
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  type         AlertType
+  // Une alerte est identifiable par sa table, ou par son numéro de commande
+  // en mode QR unique (voir services/alerts.ts côté client).
+  tableNumber  Int?
+  orderNumber  Int?
+  guestId      String?
+  mode         PaymentMode?
+  createdAt    DateTime   @default(now())
+  handled      Boolean    @default(false)
+
+  @@index([restaurantId, handled])
+  @@map("alerts")
+}
+
+// ---------------------------------------------------------------------------
+// Appareils, favoris, abonnements
+// ---------------------------------------------------------------------------
+
+model Device {
+  id         String     @id // identifiant fourni par le client (UUID anonyme)
+  type       DeviceType
+  platform   String?
+  userId     String?
+  user       User?      @relation(fields: [userId], references: [id])
+  createdAt  DateTime   @default(now())
+  lastSeenAt DateTime   @default(now())
+
+  favorites Favorite[]
+
+  @@map("devices")
+}
+
+model Favorite {
+  deviceId  String
+  device    Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  dishId    String
+  dish      Dish     @relation(fields: [dishId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([deviceId, dishId])
+  @@map("favorites")
+}
+
+model Subscription {
+  id           String             @id @default(cuid())
+  restaurantId String
+  restaurant   Restaurant         @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  plan         SubscriptionPlan
+  status       SubscriptionStatus @default(trial)
+  startedAt    DateTime
+  renewsAt     DateTime
+
+  @@index([restaurantId])
+  @@map("subscriptions")
+}

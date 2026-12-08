@@ -1,8 +1,11 @@
 # resto-qr — guide agent
 
 Application de commande par QR code pour restaurants (cahier des charges v1.1).
-Monorepo **Nx + pnpm**, React 19 + TypeScript + Vite. Pas de back-end : l'API est une
-façade typée avec implémentation **mock in-memory** (et MSW), remplaçable par du HTTP.
+Monorepo **Nx + pnpm**, React 19 + TypeScript + Vite. Le front tourne sur une façade
+typée avec implémentation **mock in-memory** (et MSW), remplaçable par du HTTP. Les
+**règles métier partagées** vivent dans `packages/domain`. Le **serveur** (`apps/api`)
+implémente le cœur métier par-dessus ces règles et expose une couche HTTP Nest
+(typecheckée ici, exécutable après compilation hors sandbox).
 
 ## Carte du dépôt
 
@@ -11,16 +14,23 @@ façade typée avec implémentation **mock in-memory** (et MSW), remplaçable pa
 | `apps/client` | PWA mobile : scan QR → menu → plat → panier → commande → « Je paie » |
 | `apps/restaurant` | terminal serveur/cuisine + back-office gérant (routage par rôle) |
 | `apps/admin` | super admin plateforme : restaurants, abonnements |
-| `packages/types/src/index.ts` | **contrat partagé** (statuts, rôles, DTO) — source de vérité |
+| `apps/api/src/core` | **cœur du serveur** (menu, sessions, commandes, addition, alertes) — testé in-process |
+| `apps/api/src/http` | **couche HTTP Nest** (22 routes) — typecheckée seulement, non exécutable en sandbox (décorateurs) |
+| `apps/api/prisma/schema.prisma` | **schéma Prisma** (18 tables, 13 enums) — miroir de `packages/types` |
+| `apps/api/src/prisma/store.ts` | implémentation **Prisma** du port `Store` — typecheckée, jamais exécutée contre une base |
+| `docker-compose.yml` | PostgreSQL local (dev) — `docker compose up -d` |
+| `apps/api/tests/` | preuve de comportement du serveur (runner in-process, comme le client) |
+| `packages/domain/src/index.ts` | **règles métier pures** (prix/RG6, flux de statuts, validation, addition) — une seule implémentation |
 | `packages/api-client/src/index.ts` | façade `ApiClient` / `RealtimeClient` |
-| `packages/api-client/src/mock.ts` | **règles métier** + données de démo (source de vérité comportementale) |
+| `packages/api-client/src/mock.ts` | **données de démo** + implémentation de la façade (règles déléguées à `packages/domain`) |
 | `packages/api-client/src/msw.ts` | mêmes règles exposées en HTTP (`startMockWorker`) |
 | `packages/api-client/src/http.ts` | implémentation HTTP/WS réelle (non branchée) |
 | `packages/ui` | design system (tokens CSS + composants) |
 | `packages/i18n` | FR / EN / AR / ES + RTL (arabe) |
 | `packages/config` | constantes (ports, ids de démo) + preset ESLint |
 | `design/` | maquette de référence (image) |
-| `tests/smoke.test.ts` | preuve de comportement des règles métier du mock |
+| `tests/smoke.test.ts` | preuve de comportement de la façade mock |
+| `tests/domain.test.ts` | preuve des règles métier partagées (`packages/domain`) |
 
 ## Commandes
 
@@ -35,14 +45,38 @@ pnpm dev:admin          # http://localhost:5175
 pnpm lint               # ESLint seul
 pnpm typecheck          # tsc via Nx (peut échouer en sandbox : préférer pnpm check)
 pnpm build              # vite build x3 (peut échouer en sandbox : voir pièges)
+pnpm graph              # graphe Nx
+
+# Tests par périmètre (tous : pnpm test:all)
+pnpm test               # façade mock (tests/smoke.test.ts)
+pnpm test:domain        # règles métier partagées (packages/domain)
+pnpm test:api           # cœur du serveur (apps/api/tests)
+pnpm test:client        # app client
+pnpm api:typecheck      # tsc sur apps/api seulement
+
+# Base de données (PostgreSQL via docker compose)
+pnpm db:up              # démarre PostgreSQL
+pnpm db:setup           # db:up + migrations + seed (installation d'un poste)
+pnpm db:migrate         # applique les migrations
+pnpm db:seed            # jeu de démonstration (VIDE la base)
+pnpm db:reset           # drop + migrations + seed
+pnpm db:studio          # explorateur de données
+pnpm db:validate        # valide prisma/schema.prisma (aucune base requise)
+pnpm db:generate        # régénère le client Prisma
+pnpm db:push            # prototype : pousse le schéma sans migration
+pnpm db:down            # arrête PostgreSQL
+pnpm db:logs            # logs du conteneur
 ```
 
 ## Définition de « terminé » (non négociable)
 
 Une tâche n'est **pas** terminée parce que le code est écrit ou que ça compile.
 
-1. `pnpm check` sort en **0** (typecheck 8/8 + lint + test de comportement).
-2. Le comportement livré est couvert par `tests/smoke.test.ts` — sinon tu ajoutes le cas.
+1. `pnpm check` sort en **0** (typecheck 10/10 + lint + tests de comportement + domain
+   + tests serveur).
+2. Le comportement livré est couvert — `tests/smoke.test.ts` pour la façade,
+   `tests/domain.test.ts` pour une règle métier partagée, `apps/api/tests/` pour le
+   serveur — sinon tu ajoutes le cas.
 3. Tu peux citer la **sortie** dans le handoff, pas ton impression.
 
 Codes de sortie de `pnpm check` :
@@ -57,7 +91,14 @@ Codes de sortie de `pnpm check` :
   le nouveau comportement, et la mise à jour des apps concernées.
 - Les apps passent **toujours** par `createApiClient()` / `createRealtimeClient()` ;
   jamais d'appel réseau direct dans une page.
-- Mock et MSW partagent les mêmes règles : corriger dans `mock.ts`, jamais en double.
+- **Les règles métier s'écrivent dans `packages/domain`, une seule fois.** La façade mock
+  et MSW les consomment ; ne jamais recopier un calcul de prix, de statut ou d'addition.
+- Le cœur du serveur ne connaît que le **port `Store`** (`apps/api/src/core/store.ts`).
+  Ajouter une méthode au port oblige à l'implémenter dans **les deux** : `MemoryStore`
+  (tests/dev) et `PrismaStore` (PostgreSQL). Aucun `PrismaClient` ne doit apparaître
+  dans `core/`.
+- Aucune dépendance dans `packages/domain` : ni framework, ni stockage, ni horloge.
+  Les types viennent de `@resto-qr/types` en **import de type** uniquement.
 - **Ne pas éditer `pnpm-lock.yaml` à la main.** Toute modification de `package.json`
   impose `pnpm install` (le re-install implicite est désactivé, voir « Pièges connus »).
 - Une seule fonctionnalité à la fois ; pas de refactor tant que `pnpm check` n'est pas vert.
@@ -79,8 +120,22 @@ Codes de sortie de `pnpm check` :
   re-install lent avant chaque script. Conséquence : après toute modification de
   `package.json`, lancer `pnpm install` **manuellement**, sinon les dépendances
   installées peuvent être périmées.
+- **`pnpm install` dans le sandbox DSH : ne jamais le lancer confiné.** La phase de link
+  (hard links) boucle indéfiniment — 1 468 s de CPU pour zéro fichier créé — et peut
+  **vider** `node_modules`. Le store local suffit : hors confinement,
+  `pnpm install --offline --frozen-lockfile` restaure tout en ~26 s.
 - `node --test` échoue en sandbox DSH (process enfants via pipes) : `pnpm check` exécute
   les tests en in-process, ne pas remplacer par `node --test`.
+- **Type-stripping (Node strip-only) : pas de syntaxe TypeScript qui génère du code.**
+  Interdits dans le code exécuté par les tests : paramètres-propriétés
+  (`constructor(readonly x: number)`), `enum`, `namespace`, décorateurs. Aussi :
+  les imports internes d'un module exécuté par Node doivent porter l'extension `.ts`.
+- **Prisma** : ses moteurs se téléchargent au `postinstall`, donc `prisma` et
+  `@prisma/engines` doivent rester dans `allowBuilds` / `onlyBuiltDependencies`
+  (`pnpm-workspace.yaml`). `prisma generate` et `prisma migrate diff` lancent un process
+  enfant (moteur de schéma) : ils échouent en sandbox (`spawn EPERM`) — les lancer hors
+  confinement ou sur une machine normale. `prisma validate` fonctionne partout.
+- `DATABASE_URL` vit dans `apps/api/.env` (non commité, cf. `.env.example`).
 - Si `node_modules` est incomplet (install interrompu), les commandes `dev:*` échouent avec
   `Cannot find package 'esbuild'` : relancer `pnpm install` sur une machine normale.
   L'étape `env` de `pnpm check` détecte les paquets critiques manquants.

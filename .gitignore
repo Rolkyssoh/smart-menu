@@ -7,3 +7,7 @@ coverage/
 .vite/
 .tmp/
 .check/
+
+# Secrets locaux (Prisma DATABASE_URL…) : ne jamais commiter, voir apps/api/.env.example
+.env
+.env.local

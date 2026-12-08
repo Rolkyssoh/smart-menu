@@ -11,13 +11,33 @@
     "dev:client": "pnpm --filter @resto-qr/client run dev",
     "dev:restaurant": "pnpm --filter @resto-qr/restaurant run dev",
     "dev:admin": "pnpm --filter @resto-qr/admin run dev",
+
     "build": "nx run-many -t build",
     "typecheck": "nx run-many -t typecheck",
     "lint": "eslint .",
+    "check": "node scripts/check.mjs",
+    "graph": "nx graph",
+
     "test": "node tests/smoke.test.ts",
     "test:client": "node apps/client/tests/run.ts",
-    "check": "node scripts/check.mjs",
-    "graph": "nx graph"
+    "test:domain": "node tests/domain.test.ts",
+    "test:api": "node apps/api/tests/run.ts",
+    "test:all": "pnpm test && pnpm test:domain && pnpm test:api && pnpm test:client",
+
+    "api:typecheck": "pnpm --filter @resto-qr/api run typecheck",
+    "api:typecheck:tests": "pnpm --filter @resto-qr/api run typecheck:tests",
+
+    "db:up": "docker compose up -d",
+    "db:down": "docker compose down",
+    "db:logs": "docker compose logs -f db",
+    "db:setup": "pnpm db:up && pnpm db:migrate && pnpm db:seed",
+    "db:validate": "pnpm --filter @resto-qr/api run db:validate",
+    "db:generate": "pnpm --filter @resto-qr/api run db:generate",
+    "db:migrate": "pnpm --filter @resto-qr/api run db:migrate",
+    "db:push": "pnpm --filter @resto-qr/api run db:push",
+    "db:seed": "pnpm --filter @resto-qr/api run db:seed",
+    "db:reset": "pnpm --filter @resto-qr/api run db:reset",
+    "db:studio": "pnpm --filter @resto-qr/api run db:studio"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",

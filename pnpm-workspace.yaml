@@ -3,10 +3,14 @@ packages:
   - "packages/*"
 
 # Autorise explicitement les scripts d'installation de ces paquets (sinon pnpm 11 les bloque).
+# Prisma en a besoin : @prisma/engines télécharge ses moteurs (query engine) au postinstall.
 allowBuilds:
   esbuild: true
   msw: true
   nx: true
+  prisma: true
+  "@prisma/client": true
+  "@prisma/engines": true
 
 nodeLinker: hoisted
 
@@ -14,6 +18,9 @@ onlyBuiltDependencies:
   - nx
   - esbuild
   - "@tailwindcss/oxide"
+  - prisma
+  - "@prisma/client"
+  - "@prisma/engines"
 
 # Pas de re-install implicite avant chaque `pnpm <script>` : lancer `pnpm install`
 # explicitement après une modification de package.json (voir AGENTS.md).

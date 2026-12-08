@@ -410,3 +410,54 @@ test('mode sans table : alerte identifiée par numéro de commande', async () =>
     'l’alerte est visible côté restaurant'
   );
 });
+
+// ---------------------------------------------------------------------------
+// Alignement mock ↔ serveur (`apps/api/src/core`) : mêmes gardes
+// ---------------------------------------------------------------------------
+
+test('session expirée : la commande est refusée', async () => {
+  const session = await api.createSession(RESTAURANT, 'table_1');
+  // Le mock renvoie l'objet vivant du store : on le vieillit pour simuler une
+  // session expirée (aucune horloge injectable dans la façade).
+  session.expiresAt = new Date(Date.now() - 1000).toISOString();
+
+  await assert.rejects(
+    api.placeOrder({
+      sessionId: session.id,
+      lines: [{ dishId: 'dish_the_menthe', quantity: 1, removedIngredients: [], addedIngredients: [] }],
+    }),
+    /Session expirée/
+  );
+});
+
+test('table inconnue : l’ouverture de session est refusée', async () => {
+  await assert.rejects(api.createSession(RESTAURANT, 'table_inconnue'), /Table inconnue/);
+});
+
+test('plat indisponible : la commande est refusée', async () => {
+  await api.setDishAvailability(RESTAURANT, 'dish_orange', false);
+  try {
+    const session = await api.createSession(RESTAURANT, 'table_2');
+    await assert.rejects(
+      api.placeOrder({
+        sessionId: session.id,
+        lines: [{ dishId: 'dish_orange', quantity: 1, removedIngredients: [], addedIngredients: [] }],
+      }),
+      /Plat indisponible/
+    );
+  } finally {
+    await api.setDishAvailability(RESTAURANT, 'dish_orange', true);
+  }
+});
+
+test('clôturer une session libère la table', async () => {
+  const session = await api.createSession(RESTAURANT, 'table_1');
+  const occupied = (await api.listTables(RESTAURANT)).find((table) => table.number === 1);
+  assert.equal(occupied?.status, 'occupied');
+
+  await api.closeSession(session.id);
+
+  const freed = (await api.listTables(RESTAURANT)).find((table) => table.number === 1);
+  assert.equal(freed?.status, 'free', 'la table est libérée à la clôture');
+});
+

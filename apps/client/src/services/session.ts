@@ -1,10 +1,12 @@
 /**
  * Validité de la session de table — feature `client-reorder-during-meal`.
  *
- * La session reste valide tant que son expiration est dans le futur : le client
- * peut alors passer une nouvelle commande (boissons, dessert) sans se réauthentifier.
+ * La règle « une session utilisable n'est ni clôturée ni expirée » est
+ * implémentée **une seule fois** dans `@resto-qr/domain` (partagée avec le mock
+ * et le serveur). Ce module expose les helpers d'affichage du client.
  */
 import type { Session } from '@resto-qr/types';
+import { canUseSession as canUseSessionRule } from '@resto-qr/domain';
 
 /** Session encore valide (expiration dans le futur). Une date invalide = expirée. */
 export function isSessionActive(session: Pick<Session, 'expiresAt'>, now: number): boolean {
@@ -25,10 +27,10 @@ export function isSessionClosed(session: Pick<Session, 'closedAt'>): boolean {
   return Boolean(session.closedAt);
 }
 
-/** Session utilisable : ni clôturée par le personnel, ni expirée. */
+/** Session utilisable : ni clôturée par le personnel, ni expirée (règle du domaine). */
 export function canUseSession(
   session: Pick<Session, 'expiresAt' | 'closedAt'>,
   now: number
 ): boolean {
-  return !isSessionClosed(session) && isSessionActive(session, now);
+  return canUseSessionRule(session, now);
 }

@@ -29,6 +29,7 @@ import type {
   User,
 } from '@resto-qr/types';
 import type { ApiClient, RealtimeClient, RealtimeEvent } from './index';
+import * as rules from '@resto-qr/domain';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -46,15 +47,6 @@ const delay = (ms = 250) => new Promise<void>((r) => setTimeout(r, ms));
 let seq = 1;
 const id = (prefix: string) => `${prefix}_${(seq++).toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 const nowIso = () => new Date().toISOString();
-
-/** « Convive N+1 » à partir du plus grand numéro présent. */
-function nextGuestName(guests: readonly Guest[]): string {
-  const max = guests.reduce((acc, guest) => {
-    const match = /^Convive (\d+)$/.exec(guest.name);
-    return Math.max(acc, match ? Number(match[1]) : 0);
-  }, 0);
-  return `Convive ${max + 1}`;
-}
 
 // ---------------------------------------------------------------------------
 // Bus d'événements (temps réel simulé, in-process)
@@ -308,16 +300,11 @@ function findIngredient(ref: string): Ingredient | undefined {
 }
 
 function computeLine(dish: Dish, line: PlaceOrderPayload['lines'][number]): OrderLine {
-  const unitPrice =
-    dish.price +
-    line.addedIngredients.reduce((sum, a) => {
-      const ing = findIngredient(a.ingredientId);
-      return ing ? sum + ing.price * a.quantity : sum;
-    }, 0) -
-    line.removedIngredients.reduce((sum, name) => {
-      const ing = findIngredient(name);
-      return ing ? sum + ing.price : sum; // RG6 : retrait d'un ingrédient payant réduit le prix
-    }, 0);
+  const unitPrice = rules.computeUnitPrice(
+    dish.price,
+    { added: line.addedIngredients, removed: line.removedIngredients },
+    findIngredient
+  );
 
   return {
     id: id('line'),
@@ -336,7 +323,7 @@ function computeLine(dish: Dish, line: PlaceOrderPayload['lines'][number]): Orde
     }),
     note: line.note,
     unitPrice,
-    lineTotal: unitPrice * line.quantity,
+    lineTotal: rules.lineTotal(unitPrice, line.quantity),
   };
 }
 
@@ -353,7 +340,7 @@ function pushHistory(order: Order, status: OrderStatus, by?: string, reason?: st
 // ---------------------------------------------------------------------------
 
 function seedDemoOrdersAndAlerts(): void {
-  const flow: OrderStatus[] = ['received', 'in_preparation', 'ready', 'served'];
+  const flow: readonly OrderStatus[] = rules.ORDER_FLOW;
 
   const specs: {
     table: number;
@@ -426,7 +413,7 @@ function seedDemoOrdersAndAlerts(): void {
       tableNumber: table.number,
       status: spec.status,
       lines,
-      total: lines.reduce((s, l) => s + l.lineTotal, 0),
+      total: rules.sumLineTotals(lines),
       createdAt,
       updatedAt: createdAt,
       history: [],
@@ -491,6 +478,7 @@ class MockApiClient implements ApiClient {
     await delay(150);
     this.getRestaurantOrThrow(restaurantId);
     const table = tableId ? store.tables.find((t) => t.id === tableId) : undefined;
+    if (tableId && !table) throw new Error(`Table inconnue : ${tableId}`);
     const session: Session = {
       id: id('session'),
       restaurantId,
@@ -515,7 +503,7 @@ class MockApiClient implements ApiClient {
     const session = store.sessions.find((s) => s.id === sessionId);
     if (!session) throw new Error('Session introuvable');
 
-    const guest: Guest = { id: id('guest'), name: nextGuestName(session.guests) };
+    const guest: Guest = { id: id('guest'), name: rules.nextGuestName(session.guests) };
     session.guests.push(guest);
     return guest;
   }
@@ -535,6 +523,10 @@ class MockApiClient implements ApiClient {
     if (!session) throw new Error('Session introuvable');
 
     session.closedAt = nowIso();
+    const table = session.tableId
+      ? store.tables.find((candidate) => candidate.id === session.tableId)
+      : undefined;
+    if (table) table.status = 'free';
     return session;
   }
 
@@ -542,7 +534,9 @@ class MockApiClient implements ApiClient {
     await delay();
     const session = store.sessions.find((s) => s.id === payload.sessionId);
     if (!session) throw new Error('Session introuvable');
-    if (session.closedAt) throw new Error('Session clôturée');
+    const state = rules.sessionState(session, Date.now());
+    if (state === 'closed') throw new Error('Session clôturée');
+    if (state === 'expired') throw new Error('Session expirée');
 
     // La 1re commande d'une session passe par la validation du personnel.
     const isFirstOrderOfSession = !store.orders.some(
@@ -552,6 +546,7 @@ class MockApiClient implements ApiClient {
     const lines = payload.lines.map((l) => {
       const dish = store.dishes.find((d) => d.id === l.dishId);
       if (!dish) throw new Error(`Plat inconnu : ${l.dishId}`);
+      if (!dish.available) throw new Error(`Plat indisponible : ${dish.name.fr}`);
       return computeLine(dish, l);
     });
 
@@ -565,9 +560,9 @@ class MockApiClient implements ApiClient {
       deviceId: payload.deviceId,
       guestId: payload.guestId,
       status: 'received',
-      validation: isFirstOrderOfSession ? 'pending' : undefined,
+      validation: rules.initialValidation(isFirstOrderOfSession),
       lines,
-      total: lines.reduce((s, l) => s + l.lineTotal, 0),
+      total: rules.sumLineTotals(lines),
       createdAt: nowIso(),
       updatedAt: nowIso(),
       history: [],
@@ -647,7 +642,7 @@ class MockApiClient implements ApiClient {
     if (!line.unavailable) throw new Error('La ligne n’est pas signalée indisponible');
 
     order.lines = order.lines.filter((l) => l.id !== lineId);
-    order.total = order.lines.reduce((sum, current) => sum + current.lineTotal, 0);
+    order.total = rules.sumLineTotals(order.lines);
     order.updatedAt = nowIso();
     emit({ type: 'order_updated', order });
     return order;
@@ -781,17 +776,7 @@ class MockApiClient implements ApiClient {
     const session = store.sessions.find((s) => s.id === sessionId);
     if (!session) throw new Error('Session introuvable');
 
-    // Les commandes annulées/refusées ne sont pas facturées.
-    const billable = store.orders.filter(
-      (order) =>
-        order.sessionId === sessionId &&
-        order.status !== 'cancelled' &&
-        order.status !== 'refused'
-    );
-    const orders =
-      scope === 'guest' && guestId
-        ? billable.filter((order) => order.guestId === guestId)
-        : billable;
+    const orders = rules.selectBillableOrders(store.orders, sessionId, scope, guestId);
 
     return {
       sessionId,
@@ -799,7 +784,7 @@ class MockApiClient implements ApiClient {
       scope,
       guestId,
       orderCount: orders.length,
-      total: orders.reduce((sum, order) => sum + order.total, 0),
+      total: rules.sumOrderTotals(orders),
     };
   }
 
