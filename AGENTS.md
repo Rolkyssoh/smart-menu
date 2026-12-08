@@ -15,7 +15,7 @@ implémente le cœur métier par-dessus ces règles et expose une couche HTTP Ne
 | `apps/restaurant` | terminal serveur/cuisine + back-office gérant (routage par rôle) |
 | `apps/admin` | super admin plateforme : restaurants, abonnements |
 | `apps/api/src/core` | **cœur du serveur** (menu, sessions, commandes, addition, alertes) — testé in-process |
-| `apps/api/src/http` | **couche HTTP Nest** (22 routes) — typecheckée seulement, non exécutable en sandbox (décorateurs) |
+| `apps/api/src/http` | **couche HTTP Nest** (22 routes) — compilée par `tsc` (`tsconfig.build.json`), lancée par `pnpm dev:api` |
 | `apps/api/prisma/schema.prisma` | **schéma Prisma** (18 tables, 13 enums) — miroir de `packages/types` |
 | `apps/api/src/prisma/store.ts` | implémentation **Prisma** du port `Store` — typecheckée, jamais exécutée contre une base |
 | `docker-compose.yml` | PostgreSQL local (dev) — `docker compose up -d` |
@@ -42,6 +42,9 @@ pnpm check              # LA commande de vérification — voir ci-dessous
 pnpm dev:client         # http://localhost:5173
 pnpm dev:restaurant     # http://localhost:5174
 pnpm dev:admin          # http://localhost:5175
+pnpm dev:api            # serveur Nest compilé + watch (PORT de apps/api/.env, 4200 par défaut)
+pnpm start:api          # serveur Nest compilé, sans watch (après pnpm build)
+pnpm build              # vite build x3 + build de l'API (via Nx)
 pnpm lint               # ESLint seul
 pnpm typecheck          # tsc via Nx (peut échouer en sandbox : préférer pnpm check)
 pnpm build              # vite build x3 (peut échouer en sandbox : voir pièges)
@@ -73,7 +76,7 @@ pnpm db:logs            # logs du conteneur
 Une tâche n'est **pas** terminée parce que le code est écrit ou que ça compile.
 
 1. `pnpm check` sort en **0** (typecheck 10/10 + lint + tests de comportement + domain
-   + tests serveur).
+   + tests serveur + build API + build Vite).
 2. Le comportement livré est couvert — `tests/smoke.test.ts` pour la façade,
    `tests/domain.test.ts` pour une règle métier partagée, `apps/api/tests/` pour le
    serveur — sinon tu ajoutes le cas.
@@ -135,7 +138,16 @@ Codes de sortie de `pnpm check` :
   (`pnpm-workspace.yaml`). `prisma generate` et `prisma migrate diff` lancent un process
   enfant (moteur de schéma) : ils échouent en sandbox (`spawn EPERM`) — les lancer hors
   confinement ou sur une machine normale. `prisma validate` fonctionne partout.
-- `DATABASE_URL` vit dans `apps/api/.env` (non commité, cf. `.env.example`).
+- `DATABASE_URL` vit dans `apps/api/.env` (non commité, cf. `.env.example`) ; `PORT` y est
+  aussi lu (défaut 4200). Le serveur charge ce fichier au démarrage, une variable déjà
+  définie dans l'environnement garde la priorité.
+- **L'API se compile avec `tsc`**, pas avec un bundler : Nest a besoin des métadonnées de
+  décorateurs (`emitDecoratorMetadata`), qu'esbuild ne produit pas. `pnpm --filter
+  @resto-qr/api run build` écrit dans `dist/api/` (racine, gitignoré) ; l'entrée est
+  `dist/api/apps/api/src/http/main.js` (la racine de compilation est le dépôt, car les
+  alias `@resto-qr/*` pointent vers les sources des packages).
+- L'API compilée importe `@resto-qr/domain` depuis sa **source TypeScript** : il faut
+  Node ≥ 22.18 (type stripping activé par défaut) pour la lancer sans flag.
 - Si `node_modules` est incomplet (install interrompu), les commandes `dev:*` échouent avec
   `Cannot find package 'esbuild'` : relancer `pnpm install` sur une machine normale.
   L'étape `env` de `pnpm check` détecte les paquets critiques manquants.

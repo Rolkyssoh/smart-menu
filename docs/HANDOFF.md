@@ -2,43 +2,55 @@
 
 > Fichier **vivant** : réécrit à la fin de chaque session de travail (humain ou agent).
 > Une nouvelle session le lit **avant** de toucher au code.
-> Dernière mise à jour : **2026-12-08 10:40** par **agent DSH (session harnais)**.
+> Dernière mise à jour : **2026-12-08 12:05** par **agent Copilot SDK**.
 
 ## 1. État vérifié (la preuve, pas l'impression)
 
-Commande : `pnpm check` (exécutée ici via `node scripts/check.mjs`) → **INCOMPLET** —
-7 étapes vertes, le build est bloqué par l'environnement sandboxé (ce n'est pas une
-erreur du code).
+`pnpm check` (via `corepack pnpm`, pnpm 11.28.5, Node 22.21.1) → **GREEN, exit 0**.
 
 ```
-RÉSULTAT : INCOMPLETE  (28.7 s)
+RÉSULTAT : GREEN  (42.7 s)
   ✓ environnement (Node, dépendances)              PASS
   ✓ typecheck (10 projets, tsc --noEmit)           PASS
   ✓ lint (eslint .)                                PASS
-  ✓ test de comportement (mock ApiClient)          PASS   (24/24)
-  ✓ règles métier partagées (packages/domain)      PASS   (20/20)
-  ✓ tests unitaires client (TDD)                   PASS   (114/114)
-  ✓ tests serveur (apps/api)                       PASS   (30/30)
-  ⚠ build (vite build x3)                          BLOCKED
+  ✓ test de comportement (mock ApiClient)          PASS
+  ✓ règles métier partagées (packages/domain)      PASS
+  ✓ tests unitaires client (TDD)                   PASS
+  ✓ tests serveur (apps/api)                       PASS
+  ✓ build API Nest (tsc → dist/api)                PASS
+  ✓ build (vite build x3)                          PASS
 ```
 
 **188 tests verts.** Détail machine : `.check/last-run.json` (généré, non commité).
+
+Serveur HTTP **exécuté** contre PostgreSQL (base `smart_menu`, migrée puis seedée) :
+
+```
+node ../../dist/api/apps/api/src/http/main.js     # lit apps/api/.env
+GET  /api/restaurants/resto_1/menu        → 200 (menu Dar Zitoun)
+POST /api/restaurants/resto_1/sessions    → 201 (session + convive, table 8)
+GET  /api/restaurants/resto_1/alerts      → 200 []
+```
+
+Les 22 routes sont mappées au démarrage (`RouterExplorer`), et `pnpm dev:api`
+(`tsc --watch` + `node --watch`) sert bien le menu sur le port `PORT` du `.env`.
 
 ## 2. Ce qui est fini — avec sa preuve
 
 | Fonctionnalité | Preuve exécutable | Statut |
 |---|---|---|
-| Harnais du dépôt (guide, handoff, vérification unique à 8 étapes) | `pnpm check` + `AGENTS.md` + ce fichier | vérifié |
+| Harnais du dépôt (guide, handoff, vérification unique à 9 étapes) | `pnpm check` + `AGENTS.md` + ce fichier | vérifié |
 | Règles métier du mock (20 cas) | `tests/smoke.test.ts` | vérifié |
 | Socle TDD de l'app client (114 cas) | `pnpm test:client` | vérifié |
 | **`@resto-qr/domain`** — règles pures partagées (prix/RG6, taxe, flux de statuts, validation 1re commande, addition par portée, validité de session, convives) | `tests/domain.test.ts` (20 cas) | **done** |
 | **Mock branché sur le domaine** | `tests/smoke.test.ts` 20/20 inchangé | **done** |
 | **Client branché sur le domaine** (`services/pricing.ts` = adaptateur) | 114 cas client + 7 cas de prix inchangés | **done** |
 | **Mock aligné sur le serveur** : session expirée, table inconnue, plat indisponible, libération de la table à la clôture | +4 cas `tests/smoke.test.ts` (24/24) et +2 cas serveur (22/22) | **done** |
-| **Couche HTTP Nest** (`apps/api/src/http`) : 22 routes du contrat (menu, disponibilité, tables, sessions, convives, clôture, addition, commandes, préparation, lignes indisponibles, paiement, alertes) + filtre d'erreurs `{ code, message }` + CORS dev | `tsc --noEmit` (10/10 projets) ; **non exécutable en sandbox** (décorateurs) | **done (typecheck)** |
-| **Prisma + schéma PostgreSQL** : 18 tables, 13 enums, 24 clés étrangères, 17 index — miroir de `packages/types` ; client généré (v6.19.3) ; migration initiale `20261208090000_init` (304 lignes SQL) | `prisma validate` → valide ; `prisma generate` → client généré ; `migrate diff` → SQL produit | **done (schéma)** |
-| **Port de persistance + `PrismaStore`** : le cœur ne connaît plus que l'interface `Store` (22 méthodes) ; `MemoryStore` (tests/dev) et `PrismaStore` (PostgreSQL) l'implémentent ; le provider choisit selon `DATABASE_URL` | 22 cas serveur **inchangés** (mêmes assertions) ; `tsc` valide `PrismaStore` contre le client Prisma généré | **done (typecheck)** |
-| **Seeder PostgreSQL** : `prisma db seed` (config `apps/api/package.json`), transformation pure testable (`seed-data.ts`) + exécuteur (`seed.ts`, TRUNCATE puis insertion ordonnée) | `apps/api/tests/seed-data.test.ts` (8 cas) ; exécution réelle → `Can't reach database server at localhost:5432` (le seed est calculé, il ne manque que la base) | **done (hors base)** |
+| **Couche HTTP Nest** (`apps/api/src/http`) : 22 routes du contrat (menu, disponibilité, tables, sessions, convives, clôture, addition, commandes, préparation, lignes indisponibles, paiement, alertes) + filtre d'erreurs `{ code, message }` + CORS dev | `tsc` (typecheck + build) ; serveur compilé démarré et interrogé en HTTP (200/201/200) | **done (exécutée)** |
+| **Démarrage de l'API** : `pnpm dev:api` (`tsc --watch` + `node --watch`), `pnpm start:api`, cible Nx `build`/`serve`, étape `api-build` de `pnpm check`, `.env` chargé (`DATABASE_URL`, `PORT`) | `pnpm check` étape « build API Nest » PASS ; `pnpm dev:api` a servi `/menu` ; `pnpm start:api` (entrée `dist/api/apps/api/src/http/main.js`) a servi l'API sur le port 4200 | **done** |
+| **Prisma + schéma PostgreSQL** : 18 tables, 13 enums, 24 clés étrangères, 17 index — miroir de `packages/types` ; client généré (v6.19.3) ; migration initiale `20261208090000_init` (304 lignes SQL) | `prisma migrate dev` → shadow replay et application réussis ; `prisma migrate status` → à jour avec `prisma.config.ts` chargé | **done (migration initiale appliquée)** |
+| **Port de persistance + `PrismaStore`** : le cœur ne connaît plus que l'interface `Store` (22 méthodes) ; `MemoryStore` (tests/dev) et `PrismaStore` (PostgreSQL) l'implémentent ; le provider choisit selon `DATABASE_URL` | 22 cas serveur **inchangés** ; `tsc` valide `PrismaStore` ; requêtes réelles via HTTP sur PostgreSQL (menu, session, alertes) | **done (requêtes exécutées)** |
+| **Seeder PostgreSQL** : `prisma db seed` (config `apps/api/prisma.config.ts`), transformation pure testable (`seed-data.ts`) + exécuteur (`seed.ts`, TRUNCATE puis insertion ordonnée) | `apps/api/tests/seed-data.test.ts` (8 cas) ; `pnpm --filter @resto-qr/api run db:seed` → 1 restaurant, 3 utilisateurs, 2 tables, 2 catégories, 3 ingrédients, 3 plats | **done (exécuté)** |
 | **`apps/api` — cœur du serveur** : menu (tri, dispo, isolation multi-tenant), sessions (QR, convives, clôture), commandes (prix **recalculé serveur**, validation 1re commande, avancement, annulation, refus, lignes indisponibles), addition par portée, demande de paiement + alerte, alertes (création/traitement) | `apps/api/tests/api-core.test.ts` (20 cas) + `pnpm test:api` | **done** |
 
 Le cœur serveur n'importe **rien** hors `@resto-qr/types` et `@resto-qr/domain` : aucun
@@ -46,43 +58,47 @@ calcul de prix n'y est réécrit, aucun framework n'est requis pour le tester.
 
 ## 3. Ce qui est cassé, incomplet ou bloqué
 
-- **Build** : `BLOCKED` en sandbox (vite/esbuild ne peuvent pas créer leurs process
-  enfants, EPERM). À exécuter sur une machine normale : `pnpm build`.
-- **Couche HTTP non testée à l'exécution** : décorateurs + métadonnées incompatibles avec
-  le type-stripping qui exécute les tests. Elle est typecheckée et volontairement mince,
-  mais elle n'a **jamais tourné** : à valider sur une machine normale (`node dist/main.js`
-  puis `curl`/front sur `/api/...`).
-- **Pas de build du serveur** : les imports internes portent `.ts` (indispensable pour
-  l'exécution directe du cœur par Node). Un `tsc` classique émettrait des spécificateurs
-  `.ts` invalides → il faut un bundler (esbuild/tsup) ou séparer `core` (exécuté direct) et
-  `http` (compilé) avec des imports `.js`.
+- **Aucun test automatisé de la couche HTTP** : elle a été vérifiée manuellement (curl) et
+  compilée par `pnpm check`, mais rien ne la protège d'une régression (routes, filtre
+  d'erreurs, CORS).
 - **10 routes du contrat non branchées** : devices (6 : POST /devices, GET /devices/:id,
   favoris GET/POST/DELETE, GET /devices/:id/orders), `users`, `stats`, `restaurants`,
   `subscriptions`. Aucun contrôleur ne les sert encore.
-- **Base jamais démarrée** : aucun SQL n'a tourné (pas de Docker dans le sandbox). Le
-  mapping schéma ↔ code est vérifié par `tsc`, la transformation du seed par 8 tests, mais
-  **ni les requêtes, ni les transactions de `saveOrder`, ni l'insertion du seed** n'ont été
-  exécutées contre PostgreSQL. `docker compose up -d` → `db:migrate` → `db:seed` restent à
-  faire sur une machine normale.
+- **Front non branché sur l'API** : `HttpApiClient` utilise une URL relative `/api` et aucun
+  proxy Vite n'est configuré ; les apps tournent encore sur le mock/MSW.
 - **Pas de temps réel** : pas de gateway WebSocket (les `RealtimeEvent` restent simulés).
 - `pnpm typecheck` (via Nx) n'est pas fiable en sandbox : `pnpm check` exécute `tsc`
   directement, sans Nx.
 
 ## 4. Prochaine étape (une seule, la plus petite qui avance)
 
-**Valider Prisma de bout en bout, sur une machine avec Docker** :
-`docker compose up -d` → `db:migrate` → `db:seed`, puis ajouter
-`apps/api/tests/integration/prisma.test.ts` qui rejoue les 30 cas serveur contre
-`PrismaStore`. C'est la seule façon de vérifier les requêtes, les transactions de
-`saveOrder` et l'insertion du seed.
+**Ajouter un test HTTP automatisé du serveur** (`apps/api/tests/http.test.ts`) : démarrer
+`AppModule` sur un port éphémère avec le store mémoire, puis `fetch` `/api/...` pour
+couvrir une route nominale par contrôleur + une erreur `{ code, message }` et le filtre.
+C'est la seule partie du serveur qui n'a aucune preuve automatique.
 
-**Ensuite** : débloquer le build/démarrage du serveur (aucune route HTTP n'a encore été
-exécutée) puis brancher le front sur `createApiClient('http')`.
+**Ensuite** : brancher le front sur `createApiClient('http')` (proxy Vite `/api` vers
+`http://localhost:4200`).
 
 ## 5. Fichiers / contrats touchés (session courante)
 
 - `packages/domain/` — **nouveau paquet** sans dépendance : `src/index.ts` (règles pures).
 - `tests/domain.test.ts` — **nouveau**, 20 cas.
+- `apps/api/prisma/migrations/20261208090000_init/migration.sql` — BOM UTF-8 initial supprimé ;
+  Prisma a confirmé le rejeu shadow puis l'application sur la base de développement.
+- `apps/api/prisma.config.ts` — configuration Prisma CLI et commande seed ; charge
+  `apps/api/.env` avec l'API native de Node, sans dépendance supplémentaire.
+- `apps/api/tsconfig.build.json` — **nouveau** : émission JS (`emitDecoratorMetadata`,
+  `rewriteRelativeImportExtensions`) vers `dist/api/`.
+- `apps/api/scripts/dev.mjs` — **nouveau** : `tsc --watch` + `node --watch` pour `pnpm dev:api`.
+- `apps/api/src/http/main.ts` — charge `apps/api/.env` (priorité à l'environnement) et
+  documente le démarrage compilé.
+- `apps/api/package.json` — scripts `build`, `start`, `dev`.
+- `apps/api/project.json` — cibles Nx `build` et `serve`.
+- `package.json` (racine) — `dev:api`, `start:api`.
+- `scripts/check.mjs` — étape `api-build` (9 étapes).
+- `apps/api/.env.example` — identifiants alignés sur `docker-compose.yml` + `PORT`.
+- `.vscode/settings.json` — épingle le serveur de langage Prisma de l'extension à v6.
 - `apps/api/` — **nouvelle app** : `package.json` (deps `workspace:*` + `@nestjs/*`,
   `@prisma/client`, `reflect-metadata`, `rxjs` ; devDep `prisma` ; scripts `db:*`),
   `tsconfig.json` (`experimentalDecorators`, `types: ["node"]`),
@@ -199,18 +215,30 @@ exécutée) puis brancher le front sur `createApiClient('http')`.
   mock pour que le client voie le même comportement des deux côtés.
 - Une seule implémentation des prix/taxes existe désormais : `packages/domain/src/index.ts`
   (vérifié : plus aucun calcul dans `apps/client/src` ni dans `apps/api/src`).
-- Node ≥ 22.6 obligatoire (type stripping) ; Node 24.21.0, TypeScript 5.9.3.
+- Node ≥ 22.6 obligatoire (type stripping) ; vérifié ici avec Node 22.21.1 et TypeScript 5.9.3.
+  L'API compilée a besoin de Node ≥ 22.18 (imports TS des packages workspace).
+- **Démarrage de l'API** : `tsc` plutôt qu'esbuild, car Nest dépend de
+  `emitDecoratorMetadata` (esbuild ne l'émet pas). Node ne peut pas exécuter les
+  décorateurs legacy (`--experimental-transform-types` échoue sur `@Module`).
+- `tsconfig.build.json` garde `rootDir: "../.."` + `outDir: "../../dist/api"` : les alias
+  `@resto-qr/*` pointent vers les sources des packages, donc la racine de compilation est
+  le dépôt ; l'entrée est `dist/api/apps/api/src/http/main.js`.
+- `rewriteRelativeImportExtensions` (TS ≥ 5.7) réécrit les imports `.ts` en `.js` à
+  l'émission : c'est ce qui permet de garder l'exécution directe du TypeScript par Node
+  (tests) **et** un build Node classique.
+- Le serveur charge `apps/api/.env` via `process.loadEnvFile` (API native) : une variable
+  déjà définie dans l'environnement garde la priorité (`DATABASE_URL= … node …` bascule sur
+  `MemoryStore`).
 
 ---
 
 ## Checklist « état propre » (avant de rendre la main)
 
-- [ ] **Build** : `pnpm check` exécuté ; si `BLOQUÉ`, c'est dit explicitement (pas de faux vert).
-      → ici : bloqué par le sandbox, à refaire sur machine normale.
-- [x] **Tests** : 172 cas exécutables (20 façade + 18 domaine + 114 client + 20 serveur).
+- [x] **Build** : `pnpm check` → **GREEN, exit 0** (9 étapes, 42.7 s).
+- [x] **Tests** : 188 cas exécutables (24 façade + 20 domaine + 114 client + 30 serveur).
 - [x] **Progression** : ce fichier est à jour, section 4 remplie.
 - [x] **Artefacts** : pas de `dist/`, pas de `.check/` commité (gitignore), pas de fichier temporaire.
-- [x] **Démarrage** : les commandes de `AGENTS.md` sont exactes pour une machine normale.
+- [x] **Démarrage** : `pnpm dev:api` et `pnpm start:api` vérifiés en HTTP sur PostgreSQL.
 
 Règle : si une case ne peut pas être cochée, elle va en section 3 — et on ne dit pas
 « terminé ».

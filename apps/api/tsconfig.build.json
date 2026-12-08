@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "outDir": "../../dist/api",
+    "rootDir": "../..",
+    // Nest a besoin des métadonnées de décorateurs pour l'injection.
+    "emitDecoratorMetadata": true,
+    // Les sources importent en `.ts` (exécution directe par Node) : le JS émis
+    // doit référencer des `.js` pour tourner sous Node.
+    "rewriteRelativeImportExtensions": true
+  },
+  "include": ["src"]
+}

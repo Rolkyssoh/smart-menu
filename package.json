@@ -11,6 +11,8 @@
     "dev:client": "pnpm --filter @resto-qr/client run dev",
     "dev:restaurant": "pnpm --filter @resto-qr/restaurant run dev",
     "dev:admin": "pnpm --filter @resto-qr/admin run dev",
+    "dev:api": "pnpm --filter @resto-qr/api run dev",
+    "start:api": "pnpm --filter @resto-qr/api run start",
 
     "build": "nx run-many -t build",
     "typecheck": "nx run-many -t typecheck",

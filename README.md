@@ -28,7 +28,9 @@ pnpm install
 pnpm dev:client       # http://localhost:5173
 pnpm dev:restaurant   # http://localhost:5174
 pnpm dev:admin        # http://localhost:5175
-pnpm build            # build des 3 apps (via Nx)
+pnpm dev:api          # serveur Nest compilé + watch — http://localhost:4200/api
+pnpm start:api        # serveur Nest compilé, sans watch
+pnpm build            # build des 3 apps + de l'API (via Nx)
 pnpm typecheck        # tsc --noEmit sur tous les projets
 pnpm lint             # ESLint (flat config partagée)
 pnpm test:domain      # règles métier partagées seules

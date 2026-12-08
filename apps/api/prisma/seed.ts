@@ -1,6 +1,6 @@
 /**
  * Seeder PostgreSQL — `pnpm --filter @resto-qr/api run db:seed`
- * (ou `prisma db seed`, configuré dans `apps/api/package.json`).
+ * (commande configurée dans `apps/api/prisma.config.ts`).
  *
  * ⚠️ Nécessite une base qui tourne et les migrations appliquées :
  *   docker compose up -d

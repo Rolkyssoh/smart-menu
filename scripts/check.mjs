@@ -10,7 +10,8 @@
  *   5. domain     — règles métier partagées, packages/domain (node:test, in-process)
  *   6. unit       — tests unitaires de l'app client (node:test, in-process)
  *   7. api        — cœur du serveur, apps/api (node:test, in-process)
- *   8. build      — vite build des 3 apps (sauté si l'environnement bloque les process enfants)
+ *   8. api-build  — compilation du serveur Nest (tsc → dist/api)
+ *   9. build      — vite build des 3 apps (sauté si l'environnement bloque les process enfants)
  *
  * Codes de sortie :
  *   0 = tout est vert → on peut dire « terminé »
@@ -250,7 +251,21 @@ run({ id: 'api', label: 'tests serveur (apps/api)' }, () => {
   return { status: 'PASS', detail: 'menu, sessions, commandes, addition, alertes' };
 });
 
-// 8. build -----------------------------------------------------------------
+// 8. build du serveur Nest ------------------------------------------------
+run({ id: 'api-build', label: 'build API Nest (tsc → dist/api)' }, () => {
+  const tsc = nodeBin('typescript/bin/tsc');
+  const apiDir = join(ROOT, 'apps', 'api');
+  const r = spawn(NODE, [tsc, '-p', join(apiDir, 'tsconfig.build.json')], apiDir);
+  if (r.status !== 0) {
+    return {
+      status: 'FAIL',
+      detail: "compilation de l'API en échec → voir les erreurs ci-dessus (décorateurs, imports .ts)",
+    };
+  }
+  return { status: 'PASS', detail: 'dist/api' };
+});
+
+// 9. build -----------------------------------------------------------------
 run({ id: 'build', label: 'build (vite build x3)' }, () => {
   if (pipesBlocked) {
     return {

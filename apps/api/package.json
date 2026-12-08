@@ -9,6 +9,9 @@
     "typecheck": "tsc --noEmit",
     "typecheck:tests": "tsc --noEmit -p tests/tsconfig.json",
     "test:unit": "node tests/run.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node ../../dist/api/apps/api/src/http/main.js",
+    "dev": "node scripts/dev.mjs",
     "db:validate": "prisma validate",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
@@ -16,9 +19,6 @@
     "db:seed": "prisma db seed",
     "db:reset": "prisma migrate reset --force",
     "db:studio": "prisma studio"
-  },
-  "prisma": {
-    "seed": "node prisma/seed.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.0",

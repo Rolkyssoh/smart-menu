@@ -1,23 +1,23 @@
-# PostgreSQL local du serveur resto-qr — `docker compose up -d`
+# PostgreSQL local du serveur smart-menu — `docker compose up -d`
 # Les identifiants correspondent à apps/api/.env.example (développement uniquement).
 services:
   db:
     image: postgres:16-alpine
-    container_name: resto-qr-db
+    container_name: smart-menu-db
     restart: unless-stopped
     environment:
-      POSTGRES_USER: resto
-      POSTGRES_PASSWORD: resto
-      POSTGRES_DB: resto_qr
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: smart_menu
     ports:
       - "5432:5432"
     volumes:
-      - resto-qr-db:/var/lib/postgresql/data
+      - smart-menu-db:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U resto -d resto_qr"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d smart_menu"]
       interval: 5s
       timeout: 3s
       retries: 10
 
 volumes:
-  resto-qr-db:
+  smart-menu-db:
