@@ -1,0 +1,412 @@
+/**
+ * tests/smoke.test.ts — preuve de comportement de la façade mock (node:test, in-process).
+ *
+ * Objectif : un échec ici = une règle métier cassée, pas un simple problème de types.
+ * On teste le mock parce que c'est lui qui alimente les 3 apps tant que le back-end
+ * n'existe pas (cf. packages/api-client/src/index.ts).
+ *
+ * Exécution : `pnpm check` (ou `node tests/smoke.test.ts`).
+ * Node ≥ 22.6 : le TypeScript est exécuté directement (type stripping natif).
+ */
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { getMockApiClient, getMockRealtimeClient } from '../packages/api-client/src/mock.ts';
+
+const api = getMockApiClient();
+const RESTAURANT = 'resto_1';
+
+test('le menu de démonstration est lisible et ordonné', async () => {
+  const menu = await api.getMenu(RESTAURANT);
+  assert.equal(menu.categories.length, 4, '4 catégories attendues');
+  assert.ok(menu.dishes.length >= 8, 'le menu doit contenir les plats de démo');
+  const positions = menu.categories.map((c) => c.position);
+  assert.deepEqual(positions, [...positions].sort((a, b) => a - b), 'catégories triées par position');
+  for (const dish of menu.dishes) {
+    assert.ok(dish.name.fr, `plat ${dish.id} : le libellé FR est obligatoire`);
+    assert.ok(dish.price > 0, `plat ${dish.id} : prix strictement positif`);
+  }
+});
+
+test('une session de table porte le bon numéro', async () => {
+  const session = await api.createSession(RESTAURANT, 'table_8');
+  assert.equal(session.tableNumber, 8);
+  assert.equal(session.guests.length, 1);
+  assert.ok(new Date(session.expiresAt) > new Date(session.createdAt), 'la session expire après sa création');
+});
+
+test('commande : surcharge des ajouts, total = somme des lignes, statut « reçue »', async () => {
+  const session = await api.createSession(RESTAURANT, 'table_3');
+  const order = await api.placeOrder({
+    sessionId: session.id,
+    lines: [
+      {
+        dishId: 'dish_tajine_poulet', // 85 MAD
+        quantity: 2,
+        removedIngredients: ['Olives'], // 0 MAD
+        addedIngredients: [{ ingredientId: 'ing_amandes', quantity: 1 }], // 5 MAD
+      },
+    ],
+  });
+
+  assert.equal(order.status, 'received');
+  assert.equal(order.lines.length, 1);
+
+  const line = order.lines[0];
+  assert.equal(line.unitPrice, 90, '85 + amandes (5) = 90');
+  assert.equal(line.lineTotal, 180, '90 × 2');
+  assert.equal(line.addedIngredients[0]?.surcharge, 5, 'la surcharge est facturée');
+  assert.equal(order.total, 180);
+  assert.equal(
+    order.total,
+    order.lines.reduce((sum, l) => sum + l.lineTotal, 0),
+    'total = somme des lignes'
+  );
+  assert.equal(order.history.at(-1)?.status, 'received');
+});
+
+test('RG6 : retirer un ingrédient payant réduit le prix', async () => {
+  const session = await api.createSession(RESTAURANT, 'table_4');
+  const order = await api.placeOrder({
+    sessionId: session.id,
+    lines: [
+      {
+        dishId: 'dish_tajine_poulet', // 85 MAD, contient « Citron confit » (5 MAD)
+        quantity: 1,
+        removedIngredients: ['Citron confit'],
+        addedIngredients: [],
+      },
+    ],
+  });
+  assert.equal(order.lines[0]?.unitPrice, 80, '85 - 5 (citron confit retiré)');
+  assert.equal(order.total, 80);
+});
+
+test('les entrées invalides sont refusées avec un message actionnable', async () => {
+  await assert.rejects(
+    api.placeOrder({ sessionId: 'session_inconnue', lines: [] }),
+    /Session introuvable/
+  );
+  const session = await api.createSession(RESTAURANT, 'table_5');
+  await assert.rejects(
+    api.placeOrder({
+      sessionId: session.id,
+      lines: [{ dishId: 'dish_inconnu', quantity: 1, removedIngredients: [], addedIngredients: [] }],
+    }),
+    /Plat inconnu/
+  );
+});
+
+test('le personnel fait avancer une commande et l’historique le prouve', async () => {
+  const session = await api.createSession(RESTAURANT, 'table_6');
+  const created = await api.placeOrder({
+    sessionId: session.id,
+    lines: [{ dishId: 'dish_the_menthe', quantity: 1, removedIngredients: [], addedIngredients: [] }],
+  });
+
+  const ready = await api.updateOrderStatus(RESTAURANT, created.id, { status: 'ready' });
+  assert.equal(ready.status, 'ready');
+  assert.equal(ready.history.at(-1)?.status, 'ready');
+  assert.equal(ready.history.at(-1)?.by, 'personnel');
+
+  const cancelled = await api.cancelOrder(created.id);
+  assert.equal(cancelled.status, 'cancelled');
+  assert.equal(cancelled.history.at(-1)?.status, 'cancelled');
+});
+
+test('la disponibilité d’un plat se propage au menu', async () => {
+  await api.setDishAvailability(RESTAURANT, 'dish_couscous', false);
+  const unavailable = (await api.getMenu(RESTAURANT)).dishes.find((d) => d.id === 'dish_couscous');
+  assert.equal(unavailable?.available, false);
+
+  await api.setDishAvailability(RESTAURANT, 'dish_couscous', true);
+  const available = (await api.getMenu(RESTAURANT)).dishes.find((d) => d.id === 'dish_couscous');
+  assert.equal(available?.available, true);
+});
+
+test('demande de paiement : demande « envoyée » + alerte côté restaurant', async () => {
+  const session = await api.createSession(RESTAURANT, 'table_7');
+  const order = await api.placeOrder({
+    sessionId: session.id,
+    lines: [{ dishId: 'dish_zalouk', quantity: 1, removedIngredients: [], addedIngredients: [] }],
+  });
+
+  const request = await api.requestPayment(order.id, 'table', 'card');
+  assert.equal(request.status, 'sent');
+  assert.equal(request.mode, 'card');
+  assert.equal(request.tableNumber, 7);
+
+  const alerts = await api.listAlerts(RESTAURANT);
+  const matching = alerts.filter((a) => a.type === 'payment_request' && a.tableNumber === 7);
+  assert.ok(matching.length >= 1, 'une alerte paiement est créée pour la table');
+  assert.equal(matching[0]?.handled, false);
+});
+
+test('le temps réel diffuse les commandes créées', async () => {
+  const realtime = getMockRealtimeClient();
+  const received: string[] = [];
+  const unsubscribe = realtime.subscribe((event) => {
+    if (event.type === 'order_created') received.push(event.order.id);
+  });
+
+  const session = await api.createSession(RESTAURANT, 'table_1');
+  const order = await api.placeOrder({
+    sessionId: session.id,
+    lines: [{ dishId: 'dish_orange', quantity: 1, removedIngredients: [], addedIngredients: [] }],
+  });
+
+  unsubscribe();
+  assert.deepEqual(received, [order.id], 'un événement order_created par commande');
+});
+
+test('appel serveur : une alerte est créée et visible côté restaurant', async () => {
+  const session = await api.createSession(RESTAURANT, 'table_8');
+
+  const alert = await api.createAlert({
+    restaurantId: RESTAURANT,
+    type: 'call_waiter',
+    tableNumber: session.tableNumber,
+  });
+
+  assert.equal(alert.type, 'call_waiter');
+  assert.equal(alert.tableNumber, session.tableNumber);
+  assert.equal(alert.restaurantId, RESTAURANT);
+  assert.equal(alert.handled, false);
+
+  const alerts = await api.listAlerts(RESTAURANT);
+  assert.ok(
+    alerts.some((a) => a.id === alert.id),
+    'l’alerte est visible dans la liste du restaurant'
+  );
+});
+
+test('addition : total des commandes de la session, par portée', async () => {
+  const session = await api.createSession(RESTAURANT, 'table_2');
+  const guestId = session.guests[0]?.id;
+
+  const first = await api.placeOrder({
+    sessionId: session.id,
+    guestId,
+    lines: [{ dishId: 'dish_tajine_poulet', quantity: 1, removedIngredients: [], addedIngredients: [] }],
+  });
+  const second = await api.placeOrder({
+    sessionId: session.id,
+    guestId,
+    lines: [{ dishId: 'dish_the_menthe', quantity: 2, removedIngredients: [], addedIngredients: [] }],
+  });
+
+  const bill = await api.getBill(session.id, 'table');
+  assert.equal(bill.scope, 'table');
+  assert.equal(bill.tableNumber, 2);
+  assert.equal(bill.orderCount, 2);
+  assert.equal(bill.total, first.total + second.total, 'addition = somme des commandes');
+
+  const guestBill = await api.getBill(session.id, 'guest', guestId);
+  assert.equal(guestBill.orderCount, 2, 'le convive porte ses deux commandes');
+  assert.equal(guestBill.total, bill.total);
+});
+
+test('device client : enregistré, retrouvé, réenregistré sans doublon', async () => {
+  const deviceId = '11111111-1111-4111-8111-111111111111';
+
+  const created = await api.registerDevice({ id: deviceId, type: 'client', platform: 'mobile' });
+  assert.equal(created.id, deviceId);
+  assert.equal(created.type, 'client');
+  assert.equal(created.userId, undefined, 'device client : aucun utilisateur lié');
+
+  const fetched = await api.getDevice(deviceId);
+  assert.equal(fetched?.id, deviceId, 'le device est retrouvé par son identifiant');
+
+  const again = await api.registerDevice({ id: deviceId, type: 'client', platform: 'desktop' });
+  assert.equal(again.createdAt, created.createdAt, 'pas de doublon : même device');
+  assert.equal(again.platform, 'desktop', 'les informations sont mises à jour');
+
+  assert.equal(await api.getDevice('device_inconnu'), undefined);
+});
+
+test('favoris : ajout idempotent, liste et retrait par device', async () => {
+  const deviceId = 'device_test_favoris';
+
+  assert.deepEqual(await api.listFavorites(deviceId), []);
+
+  await api.addFavorite(deviceId, 'dish_tajine_poulet');
+  await api.addFavorite(deviceId, 'dish_tajine_poulet');
+
+  const favorites = await api.listFavorites(deviceId);
+  assert.equal(favorites.length, 1, 'pas de doublon');
+  assert.equal(favorites[0]?.dishId, 'dish_tajine_poulet');
+  assert.equal(favorites[0]?.deviceId, deviceId);
+
+  await api.removeFavorite(deviceId, 'dish_tajine_poulet');
+  assert.deepEqual(await api.listFavorites(deviceId), []);
+});
+
+test('historique : commandes rattachées au device', async () => {
+  const deviceId = 'device_test_historique';
+  const session = await api.createSession(RESTAURANT, 'table_4');
+
+  const order = await api.placeOrder({
+    sessionId: session.id,
+    deviceId,
+    lines: [{ dishId: 'dish_the_menthe', quantity: 1, removedIngredients: [], addedIngredients: [] }],
+  });
+
+  const history = await api.listOrdersByDevice(deviceId);
+
+  assert.ok(
+    history.some((o) => o.id === order.id),
+    'la commande apparaît dans l’historique du device'
+  );
+  assert.equal(history[0]?.deviceId, deviceId);
+  assert.equal(order.deviceId, deviceId);
+});
+
+test('convives : ajout, retrait, et au moins un convive restant', async () => {
+  const session = await api.createSession(RESTAURANT, 'table_5');
+  assert.equal(session.guests.length, 1);
+
+  const added = await api.addGuest(session.id);
+  assert.equal(added.name, 'Convive 2');
+
+  const afterAdd = await api.getSession(session.id);
+  assert.equal(afterAdd?.guests.length, 2);
+  assert.deepEqual(
+    afterAdd?.guests.map((g) => g.name),
+    ['Convive 1', 'Convive 2']
+  );
+
+  await api.removeGuest(session.id, added.id);
+  const afterRemove = await api.getSession(session.id);
+  assert.equal(afterRemove?.guests.length, 1);
+
+  const lastGuest = afterRemove?.guests[0];
+  assert.ok(lastGuest);
+  await assert.rejects(
+    api.removeGuest(session.id, lastGuest.id),
+    /dernier convive/,
+    'impossible de retirer le dernier convive'
+  );
+});
+
+test('1re commande : soumise à validation, suivantes acceptées directement', async () => {
+  const session = await api.createSession(RESTAURANT, 'table_6');
+
+  const first = await api.placeOrder({
+    sessionId: session.id,
+    lines: [{ dishId: 'dish_the_menthe', quantity: 1, removedIngredients: [], addedIngredients: [] }],
+  });
+  assert.equal(first.validation, 'pending', 'la 1re commande attend la validation du personnel');
+
+  const second = await api.placeOrder({
+    sessionId: session.id,
+    lines: [{ dishId: 'dish_orange', quantity: 1, removedIngredients: [], addedIngredients: [] }],
+  });
+  assert.equal(second.validation, undefined, 'les commandes suivantes sont acceptées directement');
+
+  const approved = await api.approveOrder(first.id);
+  assert.equal(approved.validation, 'approved');
+  assert.equal(approved.status, 'received', 'la validation ne change pas le statut de préparation');
+
+  const otherSession = await api.createSession(RESTAURANT, 'table_7');
+  const third = await api.placeOrder({
+    sessionId: otherSession.id,
+    lines: [{ dishId: 'dish_orange', quantity: 1, removedIngredients: [], addedIngredients: [] }],
+  });
+  assert.equal(third.validation, 'pending');
+
+  const refused = await api.refuseOrder(third.id, 'Rupture de stock');
+  assert.equal(refused.validation, 'refused');
+  assert.equal(refused.status, 'refused', 'une validation refusée refuse la commande');
+});
+
+test('ligne indisponible : le personnel la signale, le client la retire', async () => {
+  const session = await api.createSession(RESTAURANT, 'table_3');
+  const order = await api.placeOrder({
+    sessionId: session.id,
+    lines: [
+      { dishId: 'dish_tajine_poulet', quantity: 1, removedIngredients: [], addedIngredients: [] },
+      { dishId: 'dish_orange', quantity: 1, removedIngredients: [], addedIngredients: [] },
+    ],
+  });
+
+  assert.equal(order.lines.length, 2);
+  const lineId = order.lines[1]?.id;
+  assert.ok(lineId);
+
+  const marked = await api.markLineUnavailable(RESTAURANT, order.id, lineId);
+  assert.equal(marked.lines[1]?.unavailable, true, 'la ligne est signalée');
+  const totalBefore = marked.total;
+
+  const cleared = await api.cancelUnavailableLine(order.id, lineId);
+  assert.equal(cleared.lines.length, 1, 'la ligne a été retirée');
+  assert.equal(cleared.lines.some((line) => line.id === lineId), false);
+  assert.equal(
+    cleared.total,
+    cleared.lines.reduce((sum, line) => sum + line.lineTotal, 0),
+    'le total est recalculé'
+  );
+  assert.ok(cleared.total < totalBefore, 'total diminué');
+});
+
+test('session : clôture par le personnel, commande refusée ensuite', async () => {
+  const session = await api.createSession(RESTAURANT, 'table_8');
+  assert.equal(session.closedAt, undefined, 'session ouverte');
+
+  const closed = await api.closeSession(session.id);
+  assert.ok(closed.closedAt, 'la clôture est horodatée');
+
+  const fetched = await api.getSession(session.id);
+  assert.ok(fetched?.closedAt);
+
+  await assert.rejects(
+    api.placeOrder({
+      sessionId: session.id,
+      lines: [
+        { dishId: 'dish_the_menthe', quantity: 1, removedIngredients: [], addedIngredients: [] },
+      ],
+    }),
+    /Session clôturée/,
+    'impossible de commander sur une table clôturée'
+  );
+});
+
+test('mode sans table : session et commande sans numéro de table', async () => {
+  const session = await api.createSession(RESTAURANT);
+  assert.equal(session.tableId, undefined, 'aucune table rattachée');
+  assert.equal(session.tableNumber, undefined);
+
+  const order = await api.placeOrder({
+    sessionId: session.id,
+    lines: [
+      { dishId: 'dish_the_menthe', quantity: 1, removedIngredients: [], addedIngredients: [] },
+    ],
+  });
+
+  assert.equal(order.tableNumber, undefined, 'commande sans table');
+  assert.ok(order.number > 0, 'la commande reste identifiée par son numéro');
+});
+
+test('mode sans table : alerte identifiée par numéro de commande', async () => {
+  const session = await api.createSession(RESTAURANT);
+  const order = await api.placeOrder({
+    sessionId: session.id,
+    lines: [
+      { dishId: 'dish_the_menthe', quantity: 1, removedIngredients: [], addedIngredients: [] },
+    ],
+  });
+
+  const alert = await api.createAlert({
+    restaurantId: RESTAURANT,
+    type: 'call_waiter',
+    orderNumber: order.number,
+  });
+
+  assert.equal(alert.orderNumber, order.number);
+  assert.equal(alert.tableNumber, undefined, 'aucune table en mode sans table');
+
+  const alerts = await api.listAlerts(RESTAURANT);
+  assert.ok(
+    alerts.some((a) => a.id === alert.id),
+    'l’alerte est visible côté restaurant'
+  );
+});

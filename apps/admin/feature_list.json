@@ -1,0 +1,158 @@
+{
+  "project": "restaurant-qr-ordering-admin",
+  "description": "Application web réservée aux super admins (équipe de l'éditeur) : gestion des restaurants clients, des abonnements et options, support en lecture seule, indicateurs et journal d'audit. Les gérants et le personnel des restaurants n'y ont aucun accès : l'administration d'un restaurant se fait dans l'application restaurant.",
+  "features": [
+    {
+      "id": "admin-authentication",
+      "name": "Authentification du super admin",
+      "description": "Les super admins sont dans la table utilisateur avec le rôle super_admin et sans restaurant ; connexion par email et mot de passe avec session standard. Double authentification, sessions courtes et restriction IP en version suivante (MVP). L'application est réservée aux comptes super_admin ; les gérants et le personnel des restaurants ne peuvent pas s'y connecter",
+      "status": "pending",
+      "evidence": "Spécifié dans le cahier des charges (F-A1). Aucune implémentation pour le moment.",
+      "testedAt": null,
+      "dependsOn": [
+        "api-auth",
+        "api-role-access"
+      ]
+    },
+    {
+      "id": "admin-access-restriction",
+      "name": "Accès réservé aux super admins",
+      "description": "Seuls les comptes super_admin accèdent à l'application et à ses routes d'API ; un compte serveur, cuisine ou gérant est refusé (MVP)",
+      "status": "pending",
+      "evidence": "Spécifié dans le cahier des charges (F-A1, règles propres à l'administration, 4.3). Aucune implémentation pour le moment.",
+      "testedAt": null,
+      "dependsOn": [
+        "api-role-access",
+        "api-auth"
+      ]
+    },
+    {
+      "id": "admin-restaurants-management",
+      "name": "Gestion des restaurants clients",
+      "description": "Création d'un restaurant avec son premier compte gérant (invitation), activation, suspension, réactivation, archivage, liste filtrable et fiche détaillée (MVP). Une fois le premier gérant créé, il gère lui-même son personnel depuis l'application restaurant",
+      "status": "pending",
+      "evidence": "Spécifié dans le cahier des charges (F-A2). Aucune implémentation pour le moment.",
+      "testedAt": null,
+      "dependsOn": [
+        "api-restaurants-subscriptions",
+        "admin-authentication"
+      ]
+    },
+    {
+      "id": "admin-subscriptions",
+      "name": "Abonnements et facturation",
+      "description": "Formule, dates, période d'essai, statuts (essai, actif, en retard, suspendu, résilié), suivi manuel des paiements, alertes d'échéance et historique des changements de formule (MVP, facturation automatique en version suivante)",
+      "status": "pending",
+      "evidence": "Spécifié dans le cahier des charges (F-A3). Aucune implémentation pour le moment.",
+      "testedAt": null,
+      "dependsOn": [
+        "api-restaurants-subscriptions"
+      ]
+    },
+    {
+      "id": "admin-options-activation",
+      "name": "Activation des options par restaurant",
+      "description": "Activation des options selon la formule : langues, statistiques, appel serveur, paiement en ligne, gestion de table (MVP)",
+      "status": "pending",
+      "evidence": "Spécifié dans le cahier des charges (F-A3). Aucune implémentation pour le moment.",
+      "testedAt": null,
+      "dependsOn": [
+        "api-restaurants-subscriptions"
+      ]
+    },
+    {
+      "id": "admin-table-management-toggle",
+      "name": "Gestion de table par restaurant",
+      "description": "Le super admin active ou désactive la gestion de table d'un restaurant depuis sa fiche, si la formule l'inclut. Désactivation automatique en cas de passage à une formule sans cette option ; changement tracé (MVP)",
+      "status": "pending",
+      "evidence": "Spécifié dans le cahier des charges (F-A9, RG15). Aucune implémentation pour le moment.",
+      "testedAt": null,
+      "dependsOn": [
+        "api-table-management-option",
+        "api-admin-audit-log",
+        "admin-restaurants-management"
+      ]
+    },
+    {
+      "id": "admin-support-readonly",
+      "name": "Consultation en lecture seule",
+      "description": "Consultation du menu, des tables, des commandes et des paramètres d'un restaurant pour dépanner (MVP)",
+      "status": "pending",
+      "evidence": "Spécifié dans le cahier des charges (F-A4). Aucune implémentation pour le moment.",
+      "testedAt": null,
+      "dependsOn": [
+        "api-role-access",
+        "api-admin-audit-log"
+      ]
+    },
+    {
+      "id": "admin-password-reset",
+      "name": "Réinitialisation de mot de passe",
+      "description": "Réinitialisation du mot de passe d'un compte du restaurant (MVP)",
+      "status": "pending",
+      "evidence": "Spécifié dans le cahier des charges (F-A4). Aucune implémentation pour le moment.",
+      "testedAt": null,
+      "dependsOn": [
+        "api-auth",
+        "api-admin-audit-log"
+      ]
+    },
+    {
+      "id": "admin-impersonation",
+      "name": "Connexion « en tant que » le gérant",
+      "description": "Connexion en tant que gérant avec motif obligatoire, bandeau visible, durée limitée et accès tracé (version suivante)",
+      "status": "pending",
+      "evidence": "Spécifié dans le cahier des charges (F-A4). Aucune implémentation pour le moment.",
+      "testedAt": null,
+      "dependsOn": [
+        "api-auth",
+        "api-admin-audit-log"
+      ]
+    },
+    {
+      "id": "admin-global-dashboard",
+      "name": "Vue globale et indicateurs",
+      "description": "Restaurants actifs, en essai, suspendus ; revenu mensuel récurrent ; volume de commandes ; restaurants à risque de départ ; taux d'utilisation des fonctions (version suivante)",
+      "status": "pending",
+      "evidence": "Spécifié dans le cahier des charges (F-A5). Aucune implémentation pour le moment.",
+      "testedAt": null,
+      "dependsOn": [
+        "api-admin-metrics"
+      ]
+    },
+    {
+      "id": "admin-global-settings",
+      "name": "Paramètres globaux",
+      "description": "Langues disponibles, formules et tarifs, modèles par défaut (catégories, allergènes) et messages de maintenance (version suivante)",
+      "status": "pending",
+      "evidence": "Spécifié dans le cahier des charges (F-A6). Aucune implémentation pour le moment.",
+      "testedAt": null,
+      "dependsOn": [
+        "api-global-settings"
+      ]
+    },
+    {
+      "id": "admin-administrators-management",
+      "name": "Gestion des administrateurs",
+      "description": "Création et désactivation de comptes de l'équipe plateforme avec rôles super admin, support et facturation, sans lien avec les gérants des restaurants, gérés dans l'application restaurant (version suivante)",
+      "status": "pending",
+      "evidence": "Spécifié dans le cahier des charges (F-A7). Aucune implémentation pour le moment.",
+      "testedAt": null,
+      "dependsOn": [
+        "api-auth",
+        "api-role-access"
+      ]
+    },
+    {
+      "id": "admin-audit-log",
+      "name": "Journal d'audit",
+      "description": "Consultation et export du journal de toutes les actions administrateur (qui, quel restaurant, quelle action, quand), non modifiable (MVP)",
+      "status": "pending",
+      "evidence": "Spécifié dans le cahier des charges (F-A8). Aucune implémentation pour le moment.",
+      "testedAt": null,
+      "dependsOn": [
+        "api-admin-audit-log"
+      ]
+    }
+  ]
+}

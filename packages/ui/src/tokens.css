@@ -1,0 +1,41 @@
+/**
+ * Design tokens — palette de marque « Le Palais Délices » (extraite du mockup
+ * `design/Le Palais Délices QR Ordering Journey.png`).
+ *
+ * Palette chaude et terroir :
+ *  - fond crème, encre vert presque noir, primaire vert forêt,
+ *  - accent terracotta pour les appels à l'action, cartes tan.
+ *
+ * Ces variables servent de référence (styles inline ponctuels) ; les utilitaires
+ * Tailwind correspondants sont définis via `@theme` dans le `index.css` de chaque
+ * application.
+ */
+:root {
+  /* Surfaces / fond */
+  --cream: #f9f3eb; /* fond principal */
+  --cream-deep: #f2e8da; /* surface légèrement plus soutenue */
+  --tan: #e6cdaf; /* cartes / éléments chauds */
+  --tan-deep: #d7b698;
+
+  /* Encre & texte */
+  --ink: #102418; /* vert presque noir : titres, en-têtes */
+  --muted: #5f645a; /* texte secondaire */
+  --muted-light: #a3a39c;
+
+  /* Marque */
+  --forest: #063a25; /* vert forêt : primaire */
+  --forest-dark: #042a19;
+  --terracotta: #dc671c; /* orangé terracotta : CTA / accent */
+  --terracotta-dark: #c05513;
+
+  /* Sémantique */
+  --success: #139747; /* vert feuille */
+  --warning: #ee9919; /* ambre / or */
+  --danger: #dc2626;
+  --info: #2563eb;
+  --brown: #58260a;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+}

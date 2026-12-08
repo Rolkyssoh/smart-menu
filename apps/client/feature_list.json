@@ -1,0 +1,344 @@
+{
+  "project": "restaurant-qr-ordering-client",
+  "description": "Application web mobile (sans installation) pour le client attablé : scan du QR code, consultation du menu, personnalisation et commande des plats, suivi de commande et paiement. Chaque feature indique dans dependsOn les tâches de l'API ou des autres applications à livrer avant de pouvoir la valider de bout en bout.",
+  "features": [
+    {
+      "id": "client-qr-code-access",
+      "name": "Accès par QR code",
+      "description": "Le client scanne le QR code et accède directement au menu du restaurant, sans création de compte ni installation. Avec la gestion de table activée, le QR code encode le restaurant et la table ; sinon, un QR code unique encode uniquement le restaurant. Une session est créée à l'ouverture et le client est reconnu grâce à son device (MVP)",
+      "status": "in_progress",
+      "evidence": "Décodage extrait et testé : apps/client/src/services/qr.ts (parseQrTarget, buildQrUrl), test client-qr-code-access.test.ts (7 cas). api.ts lit l'URL (resto/table) au démarrage et retombe sur les identifiants de démo sans QR. Reste : génération des QR côté restaurant (resto-tables-qr-management) et enregistrement device/session via api-device-registry.",
+      "testedAt": null,
+      "dependsOn": [
+        "api-tables-qr",
+        "api-session-management",
+        "api-device-registry",
+        "resto-tables-qr-management"
+      ]
+    },
+    {
+      "id": "client-session-management",
+      "name": "Gestion de la session de table",
+      "description": "Chaque visite est rattachée à une session liée à la table (ou uniquement au device du client si la gestion de table est désactivée). La session expire après une période d'inactivité ou lorsque le personnel clôture la table (MVP)",
+      "status": "done",
+      "evidence": "Gardes testées : apps/client/src/services/session.ts (isSessionActive, sessionRemainingMs, isSessionClosed, canUseSession), test client-session-management.test.ts (2 cas). API étendue : Session.closedAt + ApiClient.closeSession (personnel) ; le mock refuse toute commande sur une session clôturée. store.placeOrder refuse une session clôturée ou expirée. Prouvé par tests/smoke.test.ts (18e cas).",
+      "testedAt": "2026-11-12T22:10:00.000Z",
+      "dependsOn": [
+        "api-session-management"
+      ]
+    },
+    {
+      "id": "client-single-restaurant-qr-mode",
+      "name": "Mode sans table : QR code unique du restaurant",
+      "description": "Lorsque la gestion de table est désactivée, le client scanne un QR code unique pour le restaurant et accède au menu sans numéro de table, sans choix de convive ni addition par table (MVP)",
+      "status": "done",
+      "evidence": "Mode sans table implémenté : api.ts laisse TABLE_ID=undefined quand le QR n'encode pas de table ; ApiClient.createSession(restaurantId, tableId?) et Session/Order.tableId?/tableNumber? (et Alert/PaymentRequest/Bill) deviennent optionnels ; le mock crée une session et des commandes sans table, prouvé par tests/smoke.test.ts (19e cas). UI : pastille de table masquée (Layout), barre de table masquée (Order), fallback dans l'historique ; appel serveur/addition indisponibles sans table (erreur claire). Le toggle côté restaurant (resto-table-management-settings) reste à faire.",
+      "testedAt": "2026-11-12T22:40:00.000Z",
+      "dependsOn": [
+        "api-table-management-option",
+        "resto-table-management-settings",
+        "resto-tables-qr-management"
+      ]
+    },
+    {
+      "id": "client-order-identification-without-table",
+      "name": "Identification des commandes sans table",
+      "description": "Lorsque la gestion de table est désactivée, les commandes, alertes et paiements du client sont identifiés par un numéro de commande affiché au client et au personnel (MVP)",
+      "status": "done",
+      "evidence": "Identifiant d'alerte testé : apps/client/src/services/alerts.ts (alertTarget — table sinon numéro de commande, null si aucun), test client-order-identification-without-table.test.ts (3 cas). API étendue : CreateAlertPayload.orderNumber? + Alert.orderNumber? (mock refuse une alerte sans identifiant), prouvée par tests/smoke.test.ts (20e cas). store.callWaiter/requestBill utilisent le numéro de commande en mode sans table ; le suivi affiche déjà #CMD-XXX.",
+      "testedAt": "2026-11-12T23:05:00.000Z",
+      "dependsOn": [
+        "api-order-creation",
+        "api-table-management-option",
+        "resto-order-board"
+      ]
+    },
+    {
+      "id": "client-device-first-visit-registration",
+      "name": "Enregistrement du device à la première visite",
+      "description": "À la première ouverture de l'application, un identifiant unique de device (UUID aléatoire) est généré, enregistré dans la table device (type client, sans utilisateur lié) et stocké dans le stockage local du navigateur (MVP)",
+      "status": "done",
+      "evidence": "UUID v4 généré à la première visite, persisté dans le stockage local (apps/client/src/services/device.ts, test client-device-first-visit-registration.test.ts — 4 cas) ; store.tsx enregistre le device via api.registerDevice. API étendue : Device/RegisterDevicePayload + ApiClient.registerDevice/getDevice (mock idempotent, HTTP, MSW), prouvée par tests/smoke.test.ts (12e cas : enregistré, retrouvé, réenregistré sans doublon).",
+      "testedAt": "2026-11-12T19:05:00.000Z",
+      "dependsOn": [
+        "api-device-registry",
+        "api-database-schema"
+      ]
+    },
+    {
+      "id": "client-returning-device-recognition",
+      "name": "Reconnaissance du client par son device",
+      "description": "Aux visites suivantes, l'application lit l'identifiant stocké dans le navigateur, l'API retrouve le device en base et aucun nouveau device n'est créé. La date de dernière activité est mise à jour et les sessions, commandes, paiements et favoris sont rattachés au device (MVP)",
+      "status": "in_progress",
+      "evidence": "Reconnaissance extraite et testée : apps/client/src/services/device.ts (resolveDeviceIdentity), test client-returning-device-recognition.test.ts (3 cas : première visite, device retrouvé, identifiant local inconnu). store.tsx l'utilise au démarrage et expose isReturningDevice ; api.getDevice/registerDevice (mock/http/MSW). Reste : rattachement des sessions/commandes/paiements/favoris au device côté API.",
+      "testedAt": null,
+      "dependsOn": [
+        "api-device-registry"
+      ]
+    },
+    {
+      "id": "client-device-loss-handling",
+      "name": "Gestion de la perte d'identifiant",
+      "description": "Si l'identifiant est absent du navigateur (stockage effacé, navigation privée, nouveau téléphone) ou inconnu de la base, un nouveau device est créé et les données de l'ancien device ne sont pas récupérées automatiquement (MVP)",
+      "status": "pending",
+      "evidence": "Spécifié dans le cahier des charges (F-C11, RG13). Aucune implémentation pour le moment.",
+      "testedAt": null,
+      "dependsOn": [
+        "api-device-registry"
+      ]
+    },
+    {
+      "id": "client-language-selection",
+      "name": "Choix de la langue",
+      "description": "Le client consulte l'application en français ou en anglais, avec détection automatique de la langue du navigateur et changement possible à tout moment. L'arabe (affichage de droite à gauche) et l'espagnol sont prévus en option (version suivante). La langue choisie est mémorisée pour les visites suivantes (version suivante)",
+      "status": "done",
+      "evidence": "Résolution extraite et testée : apps/client/src/services/language.ts (normalizeLanguage, detectLanguage, readStoredLanguage, resolveInitialLanguage, persistLanguage), test apps/client/tests/client-language-selection.test.ts (8 cas). main.tsx détecte la langue au démarrage ; le menu « Plus » mémorise la langue choisie.",
+      "testedAt": "2026-11-12T18:15:00.000Z",
+      "dependsOn": [
+        "api-translations"
+      ]
+    },
+    {
+      "id": "client-menu-browsing",
+      "name": "Consultation du menu",
+      "description": "Le client parcourt le menu par catégories (entrées, plats, desserts, boissons) avec photos, prix et courte description (MVP)",
+      "status": "done",
+      "evidence": "Logique de parcours extraite et testée : apps/client/src/services/menu.ts (filterMenu, sortedCategories), test apps/client/tests/client-menu-browsing.test.ts (7 cas), page apps/client/src/pages/Menu.tsx branchée sur le service (catégories triées, recherche nom/description, photo/prix/description conservés).",
+      "testedAt": "2026-11-12T16:56:30.000Z",
+      "dependsOn": [
+        "api-menu",
+        "resto-menu-management"
+      ]
+    },
+    {
+      "id": "client-realtime-availability",
+      "name": "Disponibilité en temps réel",
+      "description": "Les plats et ingrédients indisponibles sont grisés avec la mention « Indisponible » et ne peuvent pas être sélectionnés. La mise à jour se fait sans recharger la page (MVP)",
+      "status": "pending",
+      "evidence": "Spécifié dans le cahier des charges (F-C3, RG1). Aucune implémentation pour le moment.",
+      "testedAt": null,
+      "dependsOn": [
+        "api-availability",
+        "api-realtime",
+        "resto-availability-toggle"
+      ]
+    },
+    {
+      "id": "client-dish-details",
+      "name": "Fiche plat",
+      "description": "Le client consulte la description complète du plat, la liste de ses ingrédients et ses allergènes signalés par des pictogrammes (MVP)",
+      "status": "done",
+      "evidence": "Logique extraite et testée : apps/client/src/services/dish.ts (removableIngredients, optionalIngredients, isGlutenFree, dishAllergens), test apps/client/tests/client-dish-details.test.ts (5 cas), page apps/client/src/pages/Dish.tsx branchée (ingrédients retirables/optionnels, mention « Sans gluten », pictogrammes d'allergènes dédupliqués).",
+      "testedAt": "2026-11-12T17:25:00.000Z",
+      "dependsOn": [
+        "api-menu"
+      ]
+    },
+    {
+      "id": "client-ingredient-customization",
+      "name": "Personnalisation des ingrédients",
+      "description": "Le client retire un ou plusieurs ingrédients, ajoute des ingrédients optionnels (avec supplément éventuel), laisse une note pour la cuisine et choisit la quantité. Le retrait d'un ingrédient payant donne droit à une réduction équivalente, sinon le prix ne change pas (MVP)",
+      "status": "done",
+      "evidence": "Calcul extrait et testé (RG6) : apps/client/src/services/pricing.ts (itemUnitPrice, itemLineTotal, cartTotals, orderTotals, TAX_RATE), test apps/client/tests/client-ingredient-customization.test.ts (8 cas : retrait payant/gratuit, ajouts, net, quantité, totaux). store.tsx ré-exporte le service pour les pages.",
+      "testedAt": "2026-11-12T17:40:00.000Z",
+      "dependsOn": [
+        "api-menu",
+        "api-order-creation"
+      ]
+    },
+    {
+      "id": "client-cart-and-order-validation",
+      "name": "Panier et validation de commande",
+      "description": "Le client consulte le récapitulatif de ses plats, personnalisations et total, modifie ou supprime des lignes, puis valide sa commande et reçoit un numéro de commande (MVP)",
+      "status": "done",
+      "evidence": "Opérations extraites et testées : apps/client/src/services/cart.ts (addOrMergeItem, incrementLine, decrementLine — décrément à 1 = suppression, removeLine, canPlaceOrder, sameLine), test apps/client/tests/client-cart-and-order-validation.test.ts (10 cas). store.tsx expose changeQuantity et pages/Cart.tsx l'utilise ; la validation passe par placeOrder (mock).",
+      "testedAt": "2026-11-12T18:00:00.000Z",
+      "dependsOn": [
+        "api-order-creation",
+        "resto-order-board"
+      ]
+    },
+    {
+      "id": "client-first-order-validation",
+      "name": "Validation de la première commande par le personnel",
+      "description": "La première commande d'une session est soumise à validation du personnel. Les commandes suivantes de la même session sont acceptées sans validation et le client voit l'état de la validation (MVP)",
+      "status": "done",
+      "evidence": "Règle et affichage testés : apps/client/src/services/validation.ts (validationLabelKey, isAwaitingValidation, isValidationRefused), test client-first-order-validation.test.ts (3 cas). API étendue : ValidationStatus + Order.validation + ApiClient.approveOrder/refuseOrder (mock : 1re commande d'une session = pending, suivantes directes, refus = statut refusé), prouvée par tests/smoke.test.ts (16e cas). pages/Order.tsx affiche les bandeaux « en attente » / « refusée ».",
+      "testedAt": "2026-11-12T21:00:00.000Z",
+      "dependsOn": [
+        "api-first-order-validation",
+        "resto-first-order-validation"
+      ]
+    },
+    {
+      "id": "client-order-tracking",
+      "name": "Suivi de commande en direct",
+      "description": "Le client suit le statut de sa commande en direct : Reçue, En préparation, Prête, Servie (MVP)",
+      "status": "in_progress",
+      "evidence": "Chronologie extraite et testée : apps/client/src/services/order.ts (ORDER_FLOW, orderProgress, isTerminalOrder, orderTimeline), test apps/client/tests/client-order-tracking.test.ts (8 cas : reçue/en préparation/prête/servie, statuts terminaux, horodatages d'historique, libellés). Page Order.tsx branchée. Reste : rafraîchissement automatique de l'écran (abonnement realtime), non démontrable dans le mock mono-app (chaque app a son propre store).",
+      "testedAt": null,
+      "dependsOn": [
+        "api-order-status",
+        "api-realtime",
+        "resto-order-status-update"
+      ]
+    },
+    {
+      "id": "client-order-status-notifications",
+      "name": "Notifications de changement de statut",
+      "description": "Le client reçoit une notification à chaque changement de statut de sa commande (version suivante)",
+      "status": "pending",
+      "evidence": "Spécifié dans le cahier des charges (F-C6). Aucune implémentation pour le moment.",
+      "testedAt": null,
+      "dependsOn": [
+        "api-notifications",
+        "api-order-status"
+      ]
+    },
+    {
+      "id": "client-order-modification-cancellation",
+      "name": "Modification et annulation de commande",
+      "description": "Le client modifie ou annule sa commande tant qu'elle est au statut « Reçue ». Une fois en préparation, seule une annulation par le personnel est possible (MVP)",
+      "status": "in_progress",
+      "evidence": "Gardes extraites et testées : apps/client/src/services/order.ts (canModifyOrder, canCancelOrder — limitées au statut « reçue »), test client-order-modification-cancellation.test.ts (2 cas). Annulation branchée : store.cancelOrder → api.cancelOrder, bouton « Annuler la commande » sur pages/Order.tsx. Reste : la modification de lignes (api-order-cancellation-modification) n'existe pas dans le mock.",
+      "testedAt": null,
+      "dependsOn": [
+        "api-order-cancellation-modification",
+        "resto-order-cancellation"
+      ]
+    },
+    {
+      "id": "client-unavailable-item-handling",
+      "name": "Gestion d'un élément indisponible après commande",
+      "description": "Lorsque le personnel signale un élément manquant, le client est informé et choisit une alternative ou annule la ligne concernée (MVP)",
+      "status": "done",
+      "evidence": "Logique testée : apps/client/src/services/unavailable.ts (unavailableLines, hasUnavailableLines, totalWithoutLine), test client-unavailable-item-handling.test.ts (3 cas). API étendue : OrderLine.unavailable + ApiClient.markLineUnavailable (personnel) / cancelUnavailableLine (client, total recalculé), prouvée par tests/smoke.test.ts (17e cas). pages/Order.tsx affiche « Un plat n'est plus disponible » avec le bouton « Retirer la ligne ».",
+      "testedAt": "2026-11-12T21:40:00.000Z",
+      "dependsOn": [
+        "api-unavailable-line-handling",
+        "resto-stock-issue-report"
+      ]
+    },
+    {
+      "id": "client-reorder-during-meal",
+      "name": "Recommande pendant le repas",
+      "description": "Le client passe une nouvelle commande (boissons, dessert) sur la même session sans se réauthentifier ni refaire valider sa commande (version suivante)",
+      "status": "done",
+      "evidence": "Session et recommandation : apps/client/src/services/session.ts (isSessionActive, sessionRemainingMs), test client-reorder-during-meal.test.ts (3 cas) ; store.placeOrder refuse une session expirée ; bouton « Commander à nouveau » sur pages/Order.tsx (même session, sans réauthentification). La 2e commande n'est plus soumise à validation : seul le 1er order d'une session porte validation: 'pending' (prouvé par tests/smoke.test.ts, 16e cas).",
+      "testedAt": "2026-11-12T21:00:00.000Z",
+      "dependsOn": [
+        "api-order-creation",
+        "api-first-order-validation",
+        "client-cart-and-order-validation"
+      ]
+    },
+    {
+      "id": "client-call-waiter",
+      "name": "Appel serveur",
+      "description": "Le client appelle un serveur depuis son téléphone et le terminal du restaurant affiche une alerte avec le numéro de table (version suivante)",
+      "status": "done",
+      "evidence": "Bouton « Appeler un serveur » branché : apps/client/src/services/alerts.ts (anti-spam 30 s par type, libellés), test client-call-waiter.test.ts (6 cas) ; store.callWaiter → api.createAlert ; page More.tsx. Contrat étendu : CreateAlertPayload + ApiClient.createAlert (mock, HTTP, MSW), prouvé par tests/smoke.test.ts (10e cas).",
+      "testedAt": "2026-11-12T18:20:00.000Z",
+      "dependsOn": [
+        "api-alerts",
+        "resto-alerts-panel"
+      ]
+    },
+    {
+      "id": "client-favorites",
+      "name": "Favoris",
+      "description": "Le client ajoute ou retire un plat ou un restaurant de ses favoris. Les favoris sont rattachés au device, retrouvés à chaque visite et un plat favori indisponible apparaît grisé (version suivante)",
+      "status": "done",
+      "evidence": "Opérations extraites et testées : apps/client/src/services/favorites.ts (hasFavorite, toggleFavorite, serializeFavorites, parseFavorites, readFavorites, persistFavorites), test client-favorites.test.ts (5 cas). store.tsx persiste en local ET synchronise avec l'API (listFavorites à la reconnaissance, add/remove à chaque bascule). API étendue : Favorite + ApiClient.listFavorites/addFavorite/removeFavorite, prouvée par tests/smoke.test.ts (13e cas).",
+      "testedAt": "2026-11-12T19:30:00.000Z",
+      "dependsOn": [
+        "api-favorites-history",
+        "client-returning-device-recognition"
+      ]
+    },
+    {
+      "id": "client-order-history",
+      "name": "Historique des commandes",
+      "description": "Le client consulte l'historique de ses commandes passées, rattaché à son device, et peut recommander un plat déjà commandé (version suivante)",
+      "status": "done",
+      "evidence": "Reconstruction du panier testée : apps/client/src/services/cart.ts (cartFromOrder, plats retirés ignorés), test client-order-history.test.ts (3 cas). store.tsx expose history/loadHistory (api.listOrdersByDevice) et reorderFromOrder ; pages/Orders.tsx affiche l'historique du device avec « Commander à nouveau ».",
+      "testedAt": "2026-11-12T19:50:00.000Z",
+      "dependsOn": [
+        "api-favorites-history",
+        "client-returning-device-recognition"
+      ]
+    },
+    {
+      "id": "client-diners-management",
+      "name": "Gestion des convives",
+      "description": "Le client ajoute des convives (Convive 1, 2, 3…) pour séparer les commandes d'une même table. Disponible uniquement si la gestion de table est activée (version suivante)",
+      "status": "done",
+      "evidence": "Logique testée : apps/client/src/services/diners.ts (nextGuestName, currentGuest, canRemoveGuest), test client-diners-management.test.ts (3 cas) ; store.tsx gère guests/activeGuestId/selectGuest/addGuest/removeGuest et attribue la commande au convive actif ; pages/More.tsx propose les chips convives. API étendue : ApiClient.getSession/addGuest/removeGuest (mock : « Convive N+1 », dernier convive indestructible, HTTP, MSW), prouvée par tests/smoke.test.ts (15e cas).",
+      "testedAt": "2026-11-12T20:10:00.000Z",
+      "dependsOn": [
+        "api-diners",
+        "resto-order-board",
+        "resto-table-management-settings"
+      ]
+    },
+    {
+      "id": "client-bill-request",
+      "name": "Demande et choix de l'addition",
+      "description": "Le client demande l'addition. Avec la gestion de table activée, il choisit de payer pour toute la table, pour son propre convive ou pour une partie des convives ; sinon l'addition se fait par commande (version suivante)",
+      "status": "done",
+      "evidence": "Addition calculée et testée : apps/client/src/services/bill.ts (BILL_SCOPES table/convive, canRequestBill, billScopeLabelKey), test client-bill-request.test.ts (3 cas). API étendue : Bill/BillScope + ApiClient.getBill (mock : somme des commandes facturables de la session, HTTP, MSW), prouvé par tests/smoke.test.ts (11e cas). store.requestBill crée l'alerte bill_request et page More.tsx affiche le montant.",
+      "testedAt": "2026-11-12T18:40:00.000Z",
+      "dependsOn": [
+        "api-bill",
+        "api-alerts",
+        "resto-alerts-panel"
+      ]
+    },
+    {
+      "id": "client-pay-button",
+      "name": "Paiement par bouton « Je paie »",
+      "description": "Le client clique sur « Je paie », choisit espèces ou carte et ce qu'il règle. Le terminal du restaurant alerte avec la table ou le convive concerné (ou le numéro de commande si la gestion de table est désactivée), un serveur vient encaisser puis confirme, et le client voit l'état : Demande envoyée, Serveur en route, Payé (MVP)",
+      "status": "in_progress",
+      "evidence": "Sélection + cycle de statut testés : apps/client/src/services/payment.ts (PAYMENT_MODES, PAYMENT_SCOPES, DEFAULT_PAYMENT_SELECTION, isPayable, scopeLabelKey, PAYMENT_STATUS_FLOW, paymentStatusStep, paymentStatusLabelKey, isPaymentComplete), test client-pay-button.test.ts (8 cas). pages/Payment.tsx branchée ; store.paymentRequest mémorisé ; pages/Confirmation.tsx affiche l'état (Demande envoyée → Serveur en route → Payé). Reste : les transitions vers « serveur en route » / « payé » dépendent des actions du restaurant (temps réel).",
+      "testedAt": null,
+      "dependsOn": [
+        "api-payments",
+        "api-alerts",
+        "resto-payment-collection"
+      ]
+    },
+    {
+      "id": "client-lightweight-web-app",
+      "name": "Application web légère sans installation",
+      "description": "L'interface client se charge en moins de 3 secondes sur une connexion 3G, avec des images optimisées, et fonctionne sur les navigateurs mobiles récents (Chrome, Safari, Samsung Internet)",
+      "status": "in_progress",
+      "evidence": "Découpage par route : App.tsx lazy-load Dish/Cart/Orders/Order/Payment/Confirmation/More (le menu reste immédiat) + Suspense fallback. Images : loading=\"lazy\" + decoding=\"async\" (cartes, scène de confirmation), decoding=\"async\" sur les images au-dessus de la ligne de flottaison. PWA déjà en place (préacheminement + manifest). Mesure Lighthouse mobile < 3 s à faire sur machine normale (build bloqué en sandbox).",
+      "testedAt": null,
+      "dependsOn": [
+        "api-media-storage"
+      ]
+    },
+    {
+      "id": "client-weak-network-resilience",
+      "name": "Résilience en cas de réseau faible",
+      "description": "Le menu reste consultable lors d'une coupure brève et l'interface se resynchronise automatiquement au retour de la connexion",
+      "status": "done",
+      "evidence": "Helpers testés : apps/client/src/services/network.ts (isOffline, retryDelayMs — backoff 1→2→4→8 s plafonné 15 s, canRetry), test client-weak-network-resilience.test.ts (3 cas). components/OfflineBanner.tsx affiche « Hors ligne — reconnexion automatique » et déclenche store.resync (historique + commande en cours) au retour, avec 3 tentatives et backoff. Le menu reste consultable (SPA + précache PWA).",
+      "testedAt": "2026-11-12T21:20:00.000Z",
+      "dependsOn": [
+        "api-realtime"
+      ]
+    },
+    {
+      "id": "client-customer-privacy",
+      "name": "Respect de la vie privée du client",
+      "description": "Aucune donnée personnelle n'est demandée au client ; seul un identifiant anonyme de device est conservé, avec une mention d'information sur le stockage local, conformément à la loi marocaine 09-08 et au RGPD selon les marchés",
+      "status": "done",
+      "evidence": "Inventaire testé : apps/client/src/services/privacy.ts (storageKeysUsed, storedKeys, isAnonymousDeviceId), test client-customer-privacy.test.ts (3 cas : clés anonymes préfixées, clés présentes, UUID anonyme). pages/More.tsx affiche la mention d'information « Vos données » (FR/EN/AR/ES). Aucune donnée personnelle n'est stockée.",
+      "testedAt": "2026-11-12T20:35:00.000Z",
+      "dependsOn": [
+        "api-device-registry"
+      ]
+    }
+  ]
+}

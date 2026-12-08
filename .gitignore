@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.nx/
+coverage/
+*.log
+.DS_Store
+.vite/
+.tmp/
+.check/

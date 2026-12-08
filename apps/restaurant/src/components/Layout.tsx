@@ -1,0 +1,96 @@
+import { NavLink } from 'react-router-dom';
+import { useTranslation } from '@resto-qr/i18n';
+import { useAuth, type StaffRole } from '../store';
+import {
+  BellIcon,
+  ChartIcon,
+  LogOutIcon,
+  LogoMark,
+  ReceiptIcon,
+  TableIcon,
+  UtensilsIcon,
+} from './Icons';
+
+/** Pastille « Table 08 » (sans numéro en mode sans table). */
+export function TablePill({ number }: { number: number | null }) {
+  const { t } = useTranslation();
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-cream-deep px-2.5 py-1 text-xs font-semibold text-forest">
+      <TableIcon className="h-3.5 w-3.5" />
+      {number != null
+        ? `${t('restaurant.table')} ${String(number).padStart(2, '0')}`
+        : t('restaurant.table')}
+    </span>
+  );
+}
+
+/** En-tête du terminal : emblème + nom du restaurant + rôle + déconnexion. */
+export function RestaurantHeader({ role }: { role: StaffRole }) {
+  const { t } = useTranslation();
+  const { logout } = useAuth();
+  return (
+    <header className="flex items-center justify-between px-5 pt-4">
+      <div className="flex items-center gap-2.5">
+        <LogoMark className="h-9 w-12 shrink-0" />
+        <div>
+          <p className="text-[15px] font-bold leading-tight text-ink">Dar Zitoun</p>
+          <p className="text-[0.65rem] font-semibold leading-tight text-forest">
+            {t(`roles.${role}`)}
+          </p>
+        </div>
+      </div>
+      <button
+        type="button"
+        onClick={logout}
+        aria-label={t('common.close')}
+        className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-ink shadow-sm"
+      >
+        <LogOutIcon className="h-5 w-5" />
+      </button>
+    </header>
+  );
+}
+
+const TABS = [
+  { to: '/orders', key: 'orders', icon: ReceiptIcon, managerOnly: false },
+  { to: '/alerts', key: 'alerts', icon: BellIcon, managerOnly: false },
+  { to: '/manage', key: 'manage', icon: UtensilsIcon, managerOnly: true },
+  { to: '/stats', key: 'stats', icon: ChartIcon, managerOnly: true },
+] as const;
+
+/** Barre de navigation basse (même style que l'app client). */
+export function BottomNav() {
+  const { t } = useTranslation();
+  const { role } = useAuth();
+  const manager = role === 'manager';
+  const labels: Record<string, string> = {
+    orders: t('restaurant.orders'),
+    alerts: t('restaurant.alerts'),
+    manage: t('restaurant.manage'),
+    stats: t('restaurant.stats'),
+  };
+
+  return (
+    <nav className="fixed inset-x-0 bottom-0 z-40 flex justify-center">
+      <div className="flex h-16 w-full max-w-md items-center justify-around border-t border-tan bg-white/95 px-2 backdrop-blur">
+        {TABS.filter((tab) => !tab.managerOnly || manager).map((tab) => {
+          const Icon = tab.icon;
+          return (
+            <NavLink
+              key={tab.to}
+              to={tab.to}
+              className={({ isActive }) =>
+                `flex h-full flex-1 flex-col items-center justify-center gap-0.5 text-[0.65rem] font-medium transition-colors ${
+                  isActive ? 'text-forest' : 'text-muted'
+                }`
+              }
+            >
+              <Icon className="h-5 w-5" />
+              {labels[tab.key]}
+            </NavLink>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}

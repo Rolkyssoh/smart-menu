@@ -1,0 +1,431 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import type { AlertType, Bill, BillScope, Guest, Order, PaymentRequest, Session } from '@resto-qr/types';
+import { api, RESTAURANT_ID, TABLE_ID } from './api';
+import { getOrCreateDeviceId, resolveDeviceIdentity } from './services/device';
+import { alertTarget } from './services/alerts';
+import { canRequestBill } from './services/bill';
+import { canRetry, retryDelayMs } from './services/network';
+import { isSessionActive, isSessionClosed } from './services/session';
+import { addOrMergeItem, cartFromOrder, decrementLine, incrementLine, removeLine } from './services/cart';
+import {
+  hasFavorite,
+  persistFavorites,
+  readFavorites,
+  toggleFavorite as toggleInFavoriteSet,
+} from './services/favorites';
+import type { CartItem } from './services/pricing';
+
+// Calcul de prix déplacé dans un service pur, testé par
+// `client-ingredient-customization` ; on ré-exporte pour ne pas casser les imports.
+export type { CartItem, Totals } from './services/pricing';
+export {
+  TAX_RATE,
+  cartTotals,
+  itemLineTotal,
+  itemUnitPrice,
+  orderTotals,
+} from './services/pricing';
+
+interface AppState {
+  session: Session | null;
+  tableNumber: number | null;
+  deviceId: string | null;
+  /** `true` si l'appareil a déjà été vu lors d'une visite précédente. */
+  isReturningDevice: boolean;
+  /** Convives de la table (session). */
+  guests: Guest[];
+  /** Convive actif pour les commandes. */
+  activeGuestId: string | null;
+  selectGuest: (guestId: string) => void;
+  addGuest: () => Promise<Guest>;
+  removeGuest: (guestId: string) => Promise<void>;
+  cart: CartItem[];
+  order: Order | null;
+  startSession: () => Promise<void>;
+  addToCart: (item: CartItem) => void;
+  updateCartItem: (index: number, item: CartItem) => void;
+  changeQuantity: (index: number, delta: number) => void;
+  removeFromCart: (index: number) => void;
+  clearCart: () => void;
+  placeOrder: () => Promise<Order>;
+  trackOrder: (orderId: string) => Promise<void>;
+  requestPayment: (
+    orderId: string,
+    scope: 'table' | 'guest' | 'guests',
+    mode: 'cash' | 'card'
+  ) => Promise<PaymentRequest>;
+  /** Dernière demande de paiement (statut affiché au client). */
+  paymentRequest: PaymentRequest | null;
+  /** Appel serveur / demande d'addition : crée une alerte côté restaurant. */
+  callWaiter: (type: AlertType) => Promise<void>;
+  /** Demande l'addition et crée l'alerte correspondante. */
+  requestBill: (scope?: BillScope) => Promise<Bill>;
+  /** Annule la commande en cours (client, tant qu'elle est « reçue »). */
+  cancelOrder: () => Promise<Order>;
+  /** Retire une ligne signalée indisponible par le personnel. */
+  cancelUnavailableLine: (lineId: string) => Promise<Order>;
+  /** Historique des commandes passées par ce device. */
+  history: Order[];
+  loadHistory: () => Promise<void>;
+  /** Recharge les lignes d'une commande passée dans le panier (retourne le nombre ajouté). */
+  reorderFromOrder: (order: Order) => Promise<number>;
+  /** Resynchronise l'état au retour de la connexion (avec backoff). */
+  resync: () => Promise<void>;
+  /** Plats mis en favori (partagé entre le menu et la fiche plat). */
+  favorites: Set<string>;
+  isFavorite: (dishId: string) => boolean;
+  toggleFavorite: (dishId: string) => void;
+}
+
+const AppContext = createContext<AppState | null>(null);
+
+export function AppProvider({ children }: { children: ReactNode }) {
+  const [session, setSession] = useState<Session | null>(null);
+  const [cart, setCart] = useState<CartItem[]>([]);
+  const [order, setOrder] = useState<Order | null>(null);
+  const [history, setHistory] = useState<Order[]>([]);
+  const [paymentRequest, setPaymentRequest] = useState<PaymentRequest | null>(null);
+  const [favorites, setFavorites] = useState<Set<string>>(() => {
+    try {
+      return readFavorites(window.localStorage);
+    } catch {
+      return new Set();
+    }
+  });
+  const [deviceId, setDeviceId] = useState<string | null>(null);
+  const [isReturningDevice, setIsReturningDevice] = useState(false);
+  const [activeGuestId, setActiveGuestId] = useState<string | null>(null);
+  const sessionStarted = useRef(false);
+
+  const startSession = useCallback(async () => {
+    const s = await api.createSession(RESTAURANT_ID, TABLE_ID);
+    setSession(s);
+    setActiveGuestId(s.guests[0]?.id ?? null);
+  }, []);
+
+  const selectGuest = useCallback((guestId: string) => setActiveGuestId(guestId), []);
+
+  const addGuest = useCallback(async (): Promise<Guest> => {
+    if (!session) throw new Error('Session absente');
+    const guest = await api.addGuest(session.id);
+    setSession((current) =>
+      current ? { ...current, guests: [...current.guests, guest] } : current
+    );
+    setActiveGuestId(guest.id);
+    return guest;
+  }, [session]);
+
+  const removeGuest = useCallback(
+    async (guestId: string) => {
+      if (!session) throw new Error('Session absente');
+      await api.removeGuest(session.id, guestId);
+      setSession((current) =>
+        current
+          ? { ...current, guests: current.guests.filter((guest) => guest.id !== guestId) }
+          : current
+      );
+      setActiveGuestId((current) => (current === guestId ? null : current));
+    },
+    [session]
+  );
+
+  // Session de démonstration créée automatiquement à l'ouverture (le QR code
+  // réel la créerait côté serveur). On évite le double appel de StrictMode.
+  useEffect(() => {
+    if (sessionStarted.current) return;
+    sessionStarted.current = true;
+    void startSession().catch(() => {
+      sessionStarted.current = false;
+    });
+  }, [startSession]);
+
+  // Identité anonyme du device : générée à la première visite puis relue
+  // (client-device-first-visit-registration / client-returning-device-recognition).
+  // L'API est interrogée pour savoir si le device est déjà connu ; en cas d'échec
+  // (hors ligne, stockage indisponible) on dégrade sans bloquer l'app.
+  useEffect(() => {
+    void (async () => {
+      try {
+        const resolved = await resolveDeviceIdentity(window.localStorage, api);
+        setDeviceId(resolved.deviceId);
+        setIsReturningDevice(resolved.isReturning);
+        return;
+      } catch {
+        // API indisponible : on garde au moins l'identifiant local.
+      }
+
+      try {
+        setDeviceId(getOrCreateDeviceId(window.localStorage).deviceId);
+      } catch {
+        // stockage indisponible : dégradation silencieuse
+      }
+    })();
+  }, []);
+
+  // Favoris : mémorisés pour les visites suivantes (client-favorites).
+  useEffect(() => {
+    try {
+      persistFavorites(window.localStorage, favorites);
+    } catch {
+      // stockage indisponible : favoris conservés pour la session
+    }
+  }, [favorites]);
+
+  // Favoris rattachés au device : on récupère ceux du serveur à la reconnaissance.
+  useEffect(() => {
+    if (!deviceId) return;
+    void api
+      .listFavorites(deviceId)
+      .then((serverFavorites) => {
+        if (serverFavorites.length === 0) return;
+        setFavorites((current) => {
+          const next = new Set(current);
+          for (const favorite of serverFavorites) next.add(favorite.dishId);
+          return next;
+        });
+      })
+      .catch(() => {
+        // hors ligne : les favoris locaux restent utilisables
+      });
+  }, [deviceId]);
+
+  const addToCart = useCallback((item: CartItem) => {
+    // Plat déjà présent avec la même personnalisation → la quantité est incrémentée.
+    setCart((c) => addOrMergeItem(c, item));
+  }, []);
+
+  const updateCartItem = useCallback((index: number, item: CartItem) => {
+    setCart((c) => c.map((it, i) => (i === index ? item : it)));
+  }, []);
+
+  const changeQuantity = useCallback((index: number, delta: number) => {
+    // Décrémenter à 1 supprime la ligne (cf. client-cart-and-order-validation).
+    setCart((c) => (delta > 0 ? incrementLine(c, index) : decrementLine(c, index)));
+  }, []);
+
+  const removeFromCart = useCallback((index: number) => {
+    setCart((c) => removeLine(c, index));
+  }, []);
+
+  const clearCart = useCallback(() => setCart([]), []);
+
+  const isFavorite = useCallback((dishId: string) => hasFavorite(favorites, dishId), [favorites]);
+  const toggleFavorite = useCallback(
+    (dishId: string) => {
+      const adding = !favorites.has(dishId);
+      setFavorites((current) => toggleInFavoriteSet(current, dishId));
+
+      // Synchronisation serveur (rattachée au device), sans bloquer l'UI.
+      if (deviceId) {
+        const operation = adding
+          ? api.addFavorite(deviceId, dishId)
+          : api.removeFavorite(deviceId, dishId);
+        void operation.catch(() => {
+          // hors ligne : le favori reste enregistré localement
+        });
+      }
+    },
+    [favorites, deviceId]
+  );
+
+  const placeOrder = useCallback(async (): Promise<Order> => {
+    if (!session) throw new Error('Session absente');
+    if (isSessionClosed(session)) throw new Error('Session clôturée');
+    if (!isSessionActive(session, Date.now())) throw new Error('Session expirée');
+    const o = await api.placeOrder({
+      sessionId: session.id,
+      guestId: activeGuestId ?? session.guests[0]?.id,
+      deviceId: deviceId ?? undefined,
+      lines: cart.map((it) => ({
+        dishId: it.dish.id,
+        quantity: it.quantity,
+        removedIngredients: it.removedIngredients,
+        addedIngredients: it.addedIngredients,
+        note: it.note,
+      })),
+    });
+    setOrder(o);
+    clearCart();
+    return o;
+  }, [session, cart, clearCart, deviceId, activeGuestId]);
+
+  const trackOrder = useCallback(async (orderId: string) => {
+    const o = await api.getOrder(orderId);
+    if (o) setOrder(o);
+  }, []);
+
+  const requestPayment = useCallback(
+    async (
+      orderId: string,
+      scope: 'table' | 'guest' | 'guests',
+      mode: 'cash' | 'card'
+    ): Promise<PaymentRequest> => {
+      const request = await api.requestPayment(orderId, scope, mode);
+      setPaymentRequest(request);
+      return request;
+    },
+    []
+  );
+
+  const callWaiter = useCallback(
+    async (type: AlertType) => {
+      if (!session) throw new Error('Session absente');
+      const target = alertTarget(session.tableNumber, order?.number);
+      if (!target) throw new Error('Aucun identifiant pour cette alerte');
+      await api.createAlert({ restaurantId: RESTAURANT_ID, type, ...target });
+    },
+    [session, order]
+  );
+
+  const requestBill = useCallback(
+    async (scope: BillScope = 'table'): Promise<Bill> => {
+      if (!session) throw new Error('Session absente');
+
+      const bill = await api.getBill(session.id, scope, session.guests[0]?.id);
+      if (!canRequestBill(bill)) throw new Error('Aucune commande à régler');
+
+      // En mode sans table, l'addition est identifiée par le numéro de commande.
+      const target = alertTarget(session.tableNumber, order?.number);
+      if (!target) throw new Error('Aucun identifiant pour cette alerte');
+
+      await api.createAlert({ restaurantId: RESTAURANT_ID, type: 'bill_request', ...target });
+      return bill;
+    },
+    [session, order]
+  );
+
+  const cancelOrder = useCallback(async (): Promise<Order> => {
+    if (!order) throw new Error('Commande absente');
+    const cancelled = await api.cancelOrder(order.id);
+    setOrder(cancelled);
+    return cancelled;
+  }, [order]);
+
+  const cancelUnavailableLine = useCallback(
+    async (lineId: string): Promise<Order> => {
+      if (!order) throw new Error('Commande absente');
+      const updated = await api.cancelUnavailableLine(order.id, lineId);
+      setOrder(updated);
+      return updated;
+    },
+    [order]
+  );
+
+  const loadHistory = useCallback(async () => {
+    if (!deviceId) return;
+    try {
+      setHistory(await api.listOrdersByDevice(deviceId));
+    } catch {
+      // hors ligne : historique indisponible
+    }
+  }, [deviceId]);
+
+  const reorderFromOrder = useCallback(async (source: Order): Promise<number> => {
+    const menu = await api.getMenu(RESTAURANT_ID);
+    const items = cartFromOrder(source, menu.dishes);
+    if (items.length === 0) return 0;
+
+    setCart((current) => items.reduce((cart, item) => addOrMergeItem(cart, item), current));
+    return items.length;
+  }, []);
+
+  // Au retour de la connexion : historique + statut de la commande en cours,
+  // avec un backoff exponentiel plafonné (client-weak-network-resilience).
+  const resync = useCallback(async () => {
+    for (let attempt = 0; canRetry(attempt); attempt += 1) {
+      try {
+        await loadHistory();
+        if (order) await trackOrder(order.id);
+        return;
+      } catch {
+        await new Promise((resolve) => setTimeout(resolve, retryDelayMs(attempt)));
+      }
+    }
+  }, [loadHistory, order, trackOrder]);
+
+  const value = useMemo<AppState>(
+    () => ({
+      session,
+      tableNumber: session?.tableNumber ?? null,
+      guests: session?.guests ?? [],
+      activeGuestId,
+      selectGuest,
+      addGuest,
+      removeGuest,
+      cart,
+      order,
+      deviceId,
+      isReturningDevice,
+      startSession,
+      addToCart,
+      updateCartItem,
+      changeQuantity,
+      removeFromCart,
+      clearCart,
+      placeOrder,
+      trackOrder,
+      requestPayment,
+      paymentRequest,
+      callWaiter,
+      requestBill,
+      cancelOrder,
+      cancelUnavailableLine,
+      history,
+      loadHistory,
+      reorderFromOrder,
+      resync,
+      favorites,
+      isFavorite,
+      toggleFavorite,
+    }),
+    [
+      session,
+      activeGuestId,
+      selectGuest,
+      addGuest,
+      removeGuest,
+      cart,
+      order,
+      deviceId,
+      isReturningDevice,
+      startSession,
+      addToCart,
+      updateCartItem,
+      changeQuantity,
+      removeFromCart,
+      clearCart,
+      placeOrder,
+      trackOrder,
+      requestPayment,
+      paymentRequest,
+      callWaiter,
+      requestBill,
+      cancelOrder,
+      cancelUnavailableLine,
+      history,
+      loadHistory,
+      reorderFromOrder,
+      resync,
+      favorites,
+      isFavorite,
+      toggleFavorite,
+    ]
+  );
+
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+}
+
+export function useApp(): AppState {
+  const ctx = useContext(AppContext);
+  if (!ctx) throw new Error('useApp doit être utilisé dans <AppProvider>');
+  return ctx;
+}

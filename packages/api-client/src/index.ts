@@ -1,0 +1,123 @@
+export * from '@resto-qr/types';
+
+import type {
+  Alert,
+  Bill,
+  BillScope,
+  CreateAlertPayload,
+  Device,
+  Favorite,
+  Guest,
+  Menu,
+  RegisterDevicePayload,
+  Order,
+  PaymentMode,
+  PaymentRequest,
+  PaymentScope,
+  PlaceOrderPayload,
+  Restaurant,
+  Session,
+  StatsSummary,
+  Subscription,
+  Table,
+  UpdateOrderStatusPayload,
+  User,
+} from '@resto-qr/types';
+import { getMockApiClient, getMockRealtimeClient } from './mock';
+import { HttpApiClient, WebSocketRealtimeClient } from './http';
+
+export { handlers, startMockWorker } from './msw';
+
+/**
+ * Contrat de l'API — la façade unique utilisée par les 3 apps.
+ * L'implémentation HTTP réelle remplacera le mock sans changer les apps.
+ */
+export interface ApiClient {
+  // ---- côté client ----
+  getMenu(restaurantId: string): Promise<Menu>;
+  /** Sans `tableId`, la session n'est rattachée à aucune table (QR unique du restaurant). */
+  createSession(restaurantId: string, tableId?: string): Promise<Session>;
+  getSession(sessionId: string): Promise<Session | undefined>;
+  /** Ajoute un convive à la session (« Convive N+1 »). */
+  addGuest(sessionId: string): Promise<Guest>;
+  /** Retire un convive ; au moins un convive doit rester. */
+  removeGuest(sessionId: string, guestId: string): Promise<void>;
+  /** Clôture la session (personnel) : la table est libérée. */
+  closeSession(sessionId: string): Promise<Session>;
+  placeOrder(payload: PlaceOrderPayload): Promise<Order>;
+  /** Valide la 1re commande d'une session (personnel). */
+  approveOrder(orderId: string): Promise<Order>;
+  /** Refuse la 1re commande d'une session (personnel). */
+  refuseOrder(orderId: string, reason?: string): Promise<Order>;
+  /** Signale une ligne indisponible (personnel). */
+  markLineUnavailable(restaurantId: string, orderId: string, lineId: string): Promise<Order>;
+  /** Retire une ligne signalée indisponible (client), total recalculé. */
+  cancelUnavailableLine(orderId: string, lineId: string): Promise<Order>;
+  getOrder(orderId: string): Promise<Order | undefined>;
+  cancelOrder(orderId: string): Promise<Order>;
+  requestPayment(
+    orderId: string,
+    scope: PaymentScope,
+    mode: PaymentMode,
+    guestId?: string
+  ): Promise<PaymentRequest>;
+  /** Appel serveur / demande d'addition : crée une alerte côté restaurant. */
+  createAlert(payload: CreateAlertPayload): Promise<Alert>;
+  /** Addition de la session (toute la table ou un convive). */
+  getBill(sessionId: string, scope: BillScope, guestId?: string): Promise<Bill>;
+  /** Enregistre (ou met à jour) un device client — idempotent par identifiant. */
+  registerDevice(payload: RegisterDevicePayload): Promise<Device>;
+  /** Retrouve un device par son identifiant. */
+  getDevice(deviceId: string): Promise<Device | undefined>;
+  /** Favoris d'un device (retrouvés à chaque visite). */
+  listFavorites(deviceId: string): Promise<Favorite[]>;
+  /** Ajoute un plat aux favoris (idempotent). */
+  addFavorite(deviceId: string, dishId: string): Promise<Favorite>;
+  /** Retire un plat des favoris. */
+  removeFavorite(deviceId: string, dishId: string): Promise<void>;
+  /** Historique des commandes passées par un device (plus récentes d'abord). */
+  listOrdersByDevice(deviceId: string): Promise<Order[]>;
+
+  // ---- côté restaurant ----
+  listOrders(restaurantId: string): Promise<Order[]>;
+  updateOrderStatus(
+    restaurantId: string,
+    orderId: string,
+    payload: UpdateOrderStatusPayload
+  ): Promise<Order>;
+  setDishAvailability(restaurantId: string, dishId: string, available: boolean): Promise<void>;
+  listTables(restaurantId: string): Promise<Table[]>;
+  createTable(restaurantId: string, number: number): Promise<Table>;
+  listUsers(restaurantId: string): Promise<User[]>;
+  listAlerts(restaurantId: string): Promise<Alert[]>;
+  handleAlert(alertId: string): Promise<void>;
+  getStats(restaurantId: string): Promise<StatsSummary>;
+
+  // ---- côté admin plateforme ----
+  listRestaurants(): Promise<Restaurant[]>;
+  listSubscriptions(): Promise<Subscription[]>;
+}
+
+/** Événements temps réel (WebSocket à terme). */
+export type RealtimeEvent =
+  | { type: 'order_created'; order: Order }
+  | { type: 'order_updated'; order: Order }
+  | { type: 'alert_created'; alert: Alert };
+
+export interface RealtimeClient {
+  /** Retourne une fonction de désabonnement. */
+  subscribe(listener: (event: RealtimeEvent) => void): () => void;
+  disconnect(): void;
+}
+
+export type ApiMode = 'mock' | 'http';
+
+export function createApiClient(mode: ApiMode = 'mock'): ApiClient {
+  if (mode === 'http') return new HttpApiClient();
+  return getMockApiClient();
+}
+
+export function createRealtimeClient(mode: ApiMode = 'mock'): RealtimeClient {
+  if (mode === 'http') return new WebSocketRealtimeClient();
+  return getMockRealtimeClient();
+}

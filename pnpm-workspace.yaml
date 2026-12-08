@@ -1,0 +1,20 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+
+# Autorise explicitement les scripts d'installation de ces paquets (sinon pnpm 11 les bloque).
+allowBuilds:
+  esbuild: true
+  msw: true
+  nx: true
+
+nodeLinker: hoisted
+
+onlyBuiltDependencies:
+  - nx
+  - esbuild
+  - "@tailwindcss/oxide"
+
+# Pas de re-install implicite avant chaque `pnpm <script>` : lancer `pnpm install`
+# explicitement après une modification de package.json (voir AGENTS.md).
+verifyDepsBeforeRun: false

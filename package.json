@@ -1,0 +1,32 @@
+{
+  "name": "resto-qr",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.28.5",
+  "engines": {
+    "node": ">=22.6.0"
+  },
+  "scripts": {
+    "dev:client": "pnpm --filter @resto-qr/client run dev",
+    "dev:restaurant": "pnpm --filter @resto-qr/restaurant run dev",
+    "dev:admin": "pnpm --filter @resto-qr/admin run dev",
+    "build": "nx run-many -t build",
+    "typecheck": "nx run-many -t typecheck",
+    "lint": "eslint .",
+    "test": "node tests/smoke.test.ts",
+    "test:client": "node apps/client/tests/run.ts",
+    "check": "node scripts/check.mjs",
+    "graph": "nx graph"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.17.0",
+    "eslint": "^9.17.0",
+    "eslint-plugin-react-hooks": "^5.1.0",
+    "globals": "^15.14.0",
+    "nx": "^20.0.0",
+    "prettier": "^3.4.2",
+    "typescript": "^5.7.2",
+    "typescript-eslint": "^8.18.0"
+  }
+}

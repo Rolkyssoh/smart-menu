@@ -1,0 +1,34 @@
+@import "tailwindcss";
+
+/* Le package UI vit hors de ce projet Vite : on l'ajoute aux sources scannées. */
+@source "../../../packages/ui/src";
+
+/* Palette de marque (voir packages/ui/src/tokens.css) */
+@theme {
+  --color-cream: #f9f3eb;
+  --color-cream-deep: #f2e8da;
+  --color-tan: #e6cdaf;
+  --color-tan-deep: #d7b698;
+  --color-ink: #102418;
+  --color-muted: #5f645a;
+  --color-muted-light: #a3a39c;
+  --color-forest: #063a25;
+  --color-forest-dark: #042a19;
+  --color-terracotta: #dc671c;
+  --color-terracotta-dark: #c05513;
+  --color-leaf: #139747;
+  --color-gold: #ee9919;
+  --color-brown: #58260a;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background-color: #f9f3eb;
+  color: #102418;
+  -webkit-font-smoothing: antialiased;
+}

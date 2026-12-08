@@ -1,0 +1,245 @@
+{
+  "project": "restaurant-qr-ordering-restaurant",
+  "description": "Application web du restaurant (serveur, cuisine, gérant) : réception et traitement des commandes, alertes, encaissement, gestion du menu, des tables et du personnel, avec des vues selon le rôle. Le gérant est l'administrateur de son restaurant et gère tout depuis cette application ; l'application super admin ne sert pas à administrer un restaurant.",
+  "features": [
+    {
+      "id": "resto-login",
+      "name": "Connexion du personnel",
+      "description": "Le personnel (serveur, cuisine, gérant) se connecte avec email et mot de passe et obtient une session standard (MVP). Les comptes super_admin n'accèdent pas à cette application",
+      "status": "pending",
+      "evidence": "Spécifié dans le cahier des charges (F-A1, F-G4, règles propres à l'administration). Aucune implémentation pour le moment.",
+      "testedAt": null,
+      "dependsOn": [
+        "api-auth"
+      ]
+    },
+    {
+      "id": "resto-device-registration",
+      "name": "Enregistrement du device du personnel",
+      "description": "Le device du personnel (tablette ou téléphone) est enregistré dans la table device, lié à un seul utilisateur et à un ou plusieurs restaurants via device_restaurant (MVP)",
+      "status": "pending",
+      "evidence": "Décision de conception prise pendant la phase de spécification (device lié à un utilisateur et à un ou plusieurs restaurants). Non encore intégrée au cahier des charges. Aucune implémentation pour le moment.",
+      "testedAt": null,
+      "dependsOn": [
+        "api-device-registry",
+        "resto-login"
+      ]
+    },
+    {
+      "id": "resto-role-based-views",
+      "name": "Vues selon le rôle",
+      "description": "À la connexion, l'application affiche l'écran adapté au rôle : serveur (alertes, commandes prêtes, encaissements), cuisine (commandes à préparer) ou gérant, administrateur du restaurant, qui a accès à tout et à la gestion (MVP)",
+      "status": "pending",
+      "evidence": "Spécifié dans le cahier des charges (section 3, F-R5). Aucune implémentation pour le moment.",
+      "testedAt": null,
+      "dependsOn": [
+        "api-role-access",
+        "resto-login"
+      ]
+    },
+    {
+      "id": "resto-manager-administration",
+      "name": "Administration du restaurant par le gérant",
+      "description": "Le gérant est l'administrateur de son restaurant : menu, disponibilité, tables et QR codes, activation de la gestion de table, personnel et paramètres, le tout depuis l'application restaurant, sans application d'administration séparée ni accès à l'application super admin (MVP)",
+      "status": "pending",
+      "evidence": "Spécifié dans le cahier des charges (4.3, F-G1 à F-G7). Aucune implémentation pour le moment.",
+      "testedAt": null,
+      "dependsOn": [
+        "resto-role-based-views",
+        "resto-menu-management",
+        "resto-availability-toggle",
+        "resto-tables-qr-management",
+        "resto-table-management-settings",
+        "resto-staff-management",
+        "resto-settings"
+      ]
+    },
+    {
+      "id": "resto-order-board",
+      "name": "Réception des commandes en temps réel",
+      "description": "Les commandes arrivent en direct avec alerte sonore et visuelle. Chaque commande indique la table (ou le numéro de commande si la gestion de table est désactivée), le convive, l'heure, les plats, les quantités, les modifications mises en évidence et la note du client (MVP)",
+      "status": "pending",
+      "evidence": "Spécifié dans le cahier des charges (F-R1, RG16). Aucune implémentation pour le moment.",
+      "testedAt": null,
+      "dependsOn": [
+        "api-realtime",
+        "api-order-creation"
+      ]
+    },
+    {
+      "id": "resto-order-status-update",
+      "name": "Gestion des statuts de commande",
+      "description": "Le personnel fait évoluer la commande : Reçue, En préparation, Prête, Servie. Chaque changement est horodaté et attribué à un utilisateur (MVP)",
+      "status": "pending",
+      "evidence": "Spécifié dans le cahier des charges (F-R2, section 6). Aucune implémentation pour le moment.",
+      "testedAt": null,
+      "dependsOn": [
+        "api-order-status",
+        "resto-order-board"
+      ]
+    },
+    {
+      "id": "resto-first-order-validation",
+      "name": "Validation de la première commande",
+      "description": "Le personnel valide la première commande d'une session avant sa prise en charge ; les commandes suivantes de la même session n'ont pas besoin de validation (MVP)",
+      "status": "pending",
+      "evidence": "Spécifié dans le cahier des charges (RG5). Aucune implémentation pour le moment.",
+      "testedAt": null,
+      "dependsOn": [
+        "api-first-order-validation",
+        "resto-order-board"
+      ]
+    },
+    {
+      "id": "resto-order-cancellation",
+      "name": "Refus et annulation de commande",
+      "description": "Le personnel refuse ou annule une commande avec un motif ; seul le personnel peut annuler une commande déjà en préparation (MVP)",
+      "status": "pending",
+      "evidence": "Spécifié dans le cahier des charges (F-R2, RG3). Aucune implémentation pour le moment.",
+      "testedAt": null,
+      "dependsOn": [
+        "api-order-cancellation-modification",
+        "resto-order-board"
+      ]
+    },
+    {
+      "id": "resto-stock-issue-report",
+      "name": "Signalement d'un manque",
+      "description": "Le personnel signale qu'une ligne est impossible à préparer, ce qui notifie le client, et bascule l'élément en indisponible d'un clic (MVP)",
+      "status": "pending",
+      "evidence": "Spécifié dans le cahier des charges (F-R3). Aucune implémentation pour le moment.",
+      "testedAt": null,
+      "dependsOn": [
+        "api-unavailable-line-handling",
+        "resto-availability-toggle"
+      ]
+    },
+    {
+      "id": "resto-alerts-panel",
+      "name": "Alertes du terminal",
+      "description": "Le terminal affiche les appels serveur, demandes d'addition, demandes de paiement (avec table, convive et mode choisi) et commandes en attente au-delà d'un délai configurable (version suivante pour l'appel serveur et l'addition, MVP pour le paiement)",
+      "status": "pending",
+      "evidence": "Spécifié dans le cahier des charges (F-R4, F-C10). Aucune implémentation pour le moment.",
+      "testedAt": null,
+      "dependsOn": [
+        "api-alerts",
+        "api-realtime"
+      ]
+    },
+    {
+      "id": "resto-payment-collection",
+      "name": "Encaissement confirmé par le serveur",
+      "description": "Le serveur se rend à la table, encaisse en espèces ou par carte (terminal de paiement mobile) et confirme l'encaissement sur le terminal ; la table ou le convive passe à « Payé » (MVP)",
+      "status": "pending",
+      "evidence": "Spécifié dans le cahier des charges (F-C10). Aucune implémentation pour le moment.",
+      "testedAt": null,
+      "dependsOn": [
+        "api-payments",
+        "resto-alerts-panel"
+      ]
+    },
+    {
+      "id": "resto-order-filters-views",
+      "name": "Filtres et vues cuisine et salle",
+      "description": "Filtrage des commandes par statut et par table, vue cuisine (à préparer) et vue salle (prêtes à servir) (MVP)",
+      "status": "pending",
+      "evidence": "Spécifié dans le cahier des charges (F-R5). Aucune implémentation pour le moment.",
+      "testedAt": null,
+      "dependsOn": [
+        "resto-order-board"
+      ]
+    },
+    {
+      "id": "resto-connection-status",
+      "name": "Perte de connexion et resynchronisation",
+      "description": "Le terminal signale la perte de connexion et se resynchronise automatiquement au retour du réseau (MVP)",
+      "status": "pending",
+      "evidence": "Spécifié dans le cahier des charges (exigences non fonctionnelles). Aucune implémentation pour le moment.",
+      "testedAt": null,
+      "dependsOn": [
+        "api-realtime"
+      ]
+    },
+    {
+      "id": "resto-menu-management",
+      "name": "Gestion du menu",
+      "description": "Le gérant crée, modifie et supprime catégories, plats et ingrédients, avec prix, photos, allergènes, ingrédients retirables et ajoutables ; traductions en version suivante (MVP)",
+      "status": "pending",
+      "evidence": "Spécifié dans le cahier des charges (F-G1). Aucune implémentation pour le moment.",
+      "testedAt": null,
+      "dependsOn": [
+        "api-menu-management",
+        "api-media-storage"
+      ]
+    },
+    {
+      "id": "resto-availability-toggle",
+      "name": "Interrupteur de disponibilité",
+      "description": "Le gérant et la cuisine rendent un plat ou un ingrédient indisponible en un clic, avec effet immédiat côté client (MVP)",
+      "status": "pending",
+      "evidence": "Spécifié dans le cahier des charges (F-G2, RG1). Aucune implémentation pour le moment.",
+      "testedAt": null,
+      "dependsOn": [
+        "api-availability",
+        "api-realtime"
+      ]
+    },
+    {
+      "id": "resto-tables-qr-management",
+      "name": "Tables et QR codes",
+      "description": "Le gérant crée les tables et génère puis exporte les QR codes en PDF imprimable. Si la gestion de table est désactivée, un QR code unique du restaurant est généré (MVP)",
+      "status": "pending",
+      "evidence": "Spécifié dans le cahier des charges (F-G3, F-G7). Aucune implémentation pour le moment.",
+      "testedAt": null,
+      "dependsOn": [
+        "api-tables-qr",
+        "api-table-management-option"
+      ]
+    },
+    {
+      "id": "resto-table-management-settings",
+      "name": "Activation de la gestion de table",
+      "description": "Le gérant active ou désactive la gestion de table depuis les paramètres de son restaurant, si sa formule l'inclut. Désactivée par défaut ; le changement s'applique aux nouvelles sessions (MVP)",
+      "status": "pending",
+      "evidence": "Spécifié dans le cahier des charges (F-G7, RG14, RG15, RG17). Aucune implémentation pour le moment.",
+      "testedAt": null,
+      "dependsOn": [
+        "api-table-management-option",
+        "api-restaurants-subscriptions"
+      ]
+    },
+    {
+      "id": "resto-staff-management",
+      "name": "Gestion du personnel",
+      "description": "Le gérant crée des comptes avec rôle (serveur, cuisine, gérant) et les désactive, depuis l'application restaurant et sans passer par l'application super admin (MVP)",
+      "status": "pending",
+      "evidence": "Spécifié dans le cahier des charges (F-G4, F-A2). Aucune implémentation pour le moment.",
+      "testedAt": null,
+      "dependsOn": [
+        "api-staff-management"
+      ]
+    },
+    {
+      "id": "resto-settings",
+      "name": "Paramètres du restaurant",
+      "description": "Informations du restaurant, devise, délais d'alerte et règles d'annulation (MVP)",
+      "status": "pending",
+      "evidence": "Spécifié dans le cahier des charges (F-G6). Aucune implémentation pour le moment.",
+      "testedAt": null,
+      "dependsOn": [
+        "api-restaurants-subscriptions"
+      ]
+    },
+    {
+      "id": "resto-statistics",
+      "name": "Statistiques",
+      "description": "Plats les plus commandés, temps de préparation moyen, chiffre d'affaires par période et heures de pointe (version suivante)",
+      "status": "pending",
+      "evidence": "Spécifié dans le cahier des charges (F-G5). Aucune implémentation pour le moment.",
+      "testedAt": null,
+      "dependsOn": [
+        "api-statistics"
+      ]
+    }
+  ]
+}
