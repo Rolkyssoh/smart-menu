@@ -4,14 +4,16 @@
  *
  * Un seul point d'entrée pour répondre à « est-ce que ça marche ? » :
  *   1. env        — Node + dépendances installées
- *   2. typecheck  — tsc --noEmit sur les 10 projets (sans passer par Nx)
+ *   2. typecheck  — tsc --noEmit sur les 11 projets (sans passer par Nx)
  *   3. lint       — ESLint (config partagée)
  *   4. test       — test de comportement du mock (node:test, in-process)
  *   5. domain     — règles métier partagées, packages/domain (node:test, in-process)
- *   6. unit       — tests unitaires de l'app client (node:test, in-process)
- *   7. api        — cœur du serveur, apps/api (node:test, in-process)
- *   8. api-build  — compilation du serveur Nest (tsc → dist/api)
- *   9. build      — vite build des 3 apps (sauté si l'environnement bloque les process enfants)
+ *   6. validation — schémas Zod des formulaires (node:test, in-process)
+ *   7. admin      — tests unitaires de l'app admin (node:test, in-process)
+ *   8. unit       — tests unitaires de l'app client (node:test, in-process)
+ *   9. api        — cœur du serveur, apps/api (node:test, in-process)
+ *  10. api-build  — compilation du serveur Nest (tsc → dist/api)
+ *  11. build      — vite build des 3 apps (sauté si l'environnement bloque les process enfants)
  *
  * Codes de sortie :
  *   0 = tout est vert → on peut dire « terminé »
@@ -43,6 +45,7 @@ const selected = (id) => (!only || only.includes(id)) && !skip.has(id);
 const PROJECTS = [
   'packages/types',
   'packages/domain',
+  'packages/validation',
   'packages/config',
   'packages/i18n',
   'packages/ui',
@@ -113,6 +116,7 @@ run({ id: 'env', label: 'environnement (Node, dépendances)' }, () => {
     ['vite/bin/vite.js', 'vite'],
     ['react', 'react'],
     ['msw', 'msw'],
+    ['zod', 'zod'],
   ].filter(([rel]) => !existsSync(nodeBin(rel)));
   if (missing.length > 0) {
     return {
@@ -124,7 +128,7 @@ run({ id: 'env', label: 'environnement (Node, dépendances)' }, () => {
 });
 
 // 2. typecheck -------------------------------------------------------------
-run({ id: 'typecheck', label: 'typecheck (10 projets, tsc --noEmit)' }, () => {
+run({ id: 'typecheck', label: 'typecheck (11 projets, tsc --noEmit)' }, () => {
   const tsc = nodeBin('typescript/bin/tsc');
   const failed = [];
   for (const project of PROJECTS) {
@@ -193,6 +197,47 @@ run({ id: 'domain', label: 'règles métier partagées (packages/domain)' }, () 
     };
   }
   return { status: 'PASS', detail: 'prix (RG6), statuts et addition vérifiés' };
+});
+
+// Validation des formulaires (Zod) ----------------------------------------
+run({ id: 'validation', label: 'validation Zod des formulaires' }, () => {
+  const testFile = join(ROOT, 'packages', 'validation', 'tests', 'forms.test.ts');
+  const args = [];
+  if (NODE_MAJOR === 22) args.push('--experimental-strip-types');
+  args.push(testFile);
+  const r = spawn(NODE, args);
+  if (r.status !== 0) {
+    return {
+      status: 'FAIL',
+      detail: 'un schéma de formulaire Zod est invalide → voir les assertions ci-dessus',
+    };
+  }
+  return { status: 'PASS', detail: 'connexion, restaurant, gérant et personnel vérifiés' };
+});
+
+// Tests unitaires de l'app admin ------------------------------------------
+run({ id: 'admin', label: 'tests unitaires admin' }, () => {
+  const testsDir = join(ROOT, 'apps', 'admin', 'tests');
+  const runner = join(testsDir, 'run.ts');
+  if (!existsSync(runner)) {
+    return { status: 'FAIL', detail: 'apps/admin/tests/run.ts manquant' };
+  }
+  const tsc = nodeBin('typescript/bin/tsc');
+  const tc = spawn(NODE, [tsc, '--noEmit', '-p', testsDir]);
+  if (tc.status !== 0) {
+    return {
+      status: 'FAIL',
+      detail: 'typecheck des tests admin en échec → voir les erreurs ci-dessus',
+    };
+  }
+  const args = [];
+  if (NODE_MAJOR === 22) args.push('--experimental-strip-types');
+  args.push(runner);
+  const r = spawn(NODE, args);
+  if (r.status !== 0) {
+    return { status: 'FAIL', detail: 'un test admin en échec → voir les assertions ci-dessus' };
+  }
+  return { status: 'PASS', detail: 'champ logo (nom de fichier, lecture seule)' };
 });
 
 // 6. tests unitaires de l'app client (TDD) ---------------------------------

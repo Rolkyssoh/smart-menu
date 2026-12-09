@@ -3,6 +3,7 @@ import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom';
 import { useTranslation } from '@resto-qr/i18n';
 import type { User } from '@resto-qr/types';
 import { PasswordInput, Spinner } from '@resto-qr/ui';
+import { loginFormSchema } from '@resto-qr/validation';
 import { api } from './api';
 import { Restaurants } from './pages/Restaurants';
 import { Subscriptions } from './pages/Subscriptions';
@@ -23,9 +24,14 @@ function SignIn({
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setError('');
+    const validation = loginFormSchema.safeParse({ email, password });
+    if (!validation.success) {
+      setError(t(validation.error.issues[0]?.message ?? 'validation.invalid'));
+      return;
+    }
     setSubmitting(true);
     try {
-      const session = await api.login({ email, password });
+      const session = await api.login(validation.data);
       if (session.user.role !== 'platform_admin') {
         await api.logout();
         throw new Error(t('auth.forbidden'));
@@ -40,7 +46,7 @@ function SignIn({
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-slate-50 p-4">
-      <form onSubmit={submit} className="w-full max-w-sm rounded-2xl bg-white p-6 shadow">
+      <form noValidate onSubmit={submit} className="w-full max-w-sm rounded-2xl bg-white p-6 shadow">
         <h1 className="mb-6 text-xl font-bold">resto-qr · {t('app.admin')}</h1>
         <label className="mb-4 block text-sm font-medium">
           {t('auth.email')}

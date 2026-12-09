@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { useTranslation } from '@resto-qr/i18n';
 import { PasswordInput, Spinner } from '@resto-qr/ui';
+import { loginFormSchema } from '@resto-qr/validation';
 import { AuthProvider, useAuth } from './store';
 import { BottomNav, RestaurantHeader } from './components/Layout';
 import { LogoMark } from './components/Icons';
@@ -21,9 +22,14 @@ function Login() {
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setError('');
+    const validation = loginFormSchema.safeParse({ email, password });
+    if (!validation.success) {
+      setError(t(validation.error.issues[0]?.message ?? 'validation.invalid'));
+      return;
+    }
     setSubmitting(true);
     try {
-      await login({ email, password });
+      await login(validation.data);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t('auth.loginError'));
     } finally {
@@ -38,7 +44,7 @@ function Login() {
         <h1 className="mt-3 text-2xl font-bold text-ink">Dar Zitoun</h1>
         <p className="text-sm text-muted">{t('restaurant.terminal')}</p>
       </div>
-      <form onSubmit={submit} className="mt-10 space-y-4">
+      <form noValidate onSubmit={submit} className="mt-10 space-y-4">
         <label className="block text-sm font-semibold text-ink">
           {t('auth.email')}
           <input

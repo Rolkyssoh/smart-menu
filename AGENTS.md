@@ -3,7 +3,8 @@
 Application de commande par QR code pour restaurants (cahier des charges v1.1).
 Monorepo **Nx + pnpm**, React 19 + TypeScript + Vite. Le front tourne sur une façade
 typée : le client utilise le mock in-memory (et MSW), les apps admin/restaurant le HTTP. Les
-**règles métier partagées** vivent dans `packages/domain`. Le **serveur** (`apps/api`)
+**règles métier partagées** vivent dans `packages/domain`; les schémas Zod des formulaires
+dans `packages/validation`. Le **serveur** (`apps/api`)
 implémente le cœur métier par-dessus ces règles et expose une couche HTTP Nest
 (compilée et exécutable).
 
@@ -21,6 +22,7 @@ implémente le cœur métier par-dessus ces règles et expose une couche HTTP Ne
 | `docker-compose.yml` | PostgreSQL local (dev) — `docker compose up -d` |
 | `apps/api/tests/` | preuve de comportement du serveur (runner in-process, comme le client) |
 | `packages/domain/src/index.ts` | **règles métier pures** (prix/RG6, flux de statuts, validation, addition) — une seule implémentation |
+| `packages/validation/src/index.ts` | schémas Zod partagés pour les formulaires admin et restaurant |
 | `packages/api-client/src/index.ts` | façade `ApiClient` / `RealtimeClient` |
 | `packages/api-client/src/mock.ts` | **données de démo** + implémentation de la façade (règles déléguées à `packages/domain`) |
 | `packages/api-client/src/msw.ts` | mêmes règles exposées en HTTP (`startMockWorker`) |
@@ -53,6 +55,8 @@ pnpm graph              # graphe Nx
 # Tests par périmètre (tous : pnpm test:all)
 pnpm test               # façade mock (tests/smoke.test.ts)
 pnpm test:domain        # règles métier partagées (packages/domain)
+pnpm test:validation   # schémas Zod des formulaires
+pnpm test:admin         # app admin (champ logo)
 pnpm test:api           # cœur du serveur (apps/api/tests)
 pnpm test:client        # app client
 pnpm api:typecheck      # tsc sur apps/api seulement

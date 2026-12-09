@@ -21,6 +21,7 @@
     "paths": {
       "@resto-qr/types": ["packages/types/src/index.ts"],
       "@resto-qr/domain": ["packages/domain/src/index.ts"],
+      "@resto-qr/validation": ["packages/validation/src/index.ts"],
       "@resto-qr/api-client": ["packages/api-client/src/index.ts"],
       "@resto-qr/ui": ["packages/ui/src/index.ts"],
       "@resto-qr/i18n": ["packages/i18n/src/index.ts"],

@@ -4,6 +4,7 @@ import { PasswordInput, Spinner } from '@resto-qr/ui';
 import type { Dish, Table as TableType, User } from '@resto-qr/types';
 import { api } from '../api';
 import { useAuth } from '../store';
+import { createStaffUserFormSchema } from '@resto-qr/validation';
 
 function Toggle({ on, onClick }: { on: boolean; onClick: () => void }) {
   return (
@@ -73,13 +74,19 @@ export function Manage() {
   const addStaff = async (event: FormEvent) => {
     event.preventDefault();
     if (!restaurantId) return;
+    setError('');
+    const validation = createStaffUserFormSchema.safeParse({
+      name: staffName,
+      email: staffEmail,
+      password: staffPassword,
+      role: staffRole,
+    });
+    if (!validation.success) {
+      setError(t(validation.error.issues[0]?.message ?? 'validation.invalid'));
+      return;
+    }
     try {
-      const user = await api.createUser(restaurantId, {
-        name: staffName.trim(),
-        email: staffEmail,
-        password: staffPassword,
-        role: staffRole,
-      });
+      const user = await api.createUser(restaurantId, validation.data);
       setStaff((current) => [...current, user]);
       setStaffName('');
       setStaffEmail('');
@@ -154,7 +161,7 @@ export function Manage() {
             </div>
           ))}
         </div>
-        <form onSubmit={addStaff} className="mt-4 space-y-3 rounded-2xl border border-tan bg-white p-4 shadow-sm">
+        <form noValidate onSubmit={addStaff} className="mt-4 space-y-3 rounded-2xl border border-tan bg-white p-4 shadow-sm">
           <h3 className="font-bold text-ink">{t('restaurant.addStaff')}</h3>
           <label className="block text-sm font-medium text-ink">
             {t('restaurant.staffName')}

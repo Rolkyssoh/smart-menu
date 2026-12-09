@@ -2,26 +2,28 @@
 
 > Fichier **vivant** : réécrit à la fin de chaque session de travail (humain ou agent).
 > Une nouvelle session le lit **avant** de toucher au code.
-> Dernière mise à jour : **2026-12-08 13:36** par **agent Copilot SDK**.
+> Dernière mise à jour : **2026-12-09 16:50** par **agent Copilot SDK**.
 
 ## 1. État vérifié (la preuve, pas l'impression)
 
-`pnpm check` (via `corepack pnpm`, pnpm 11.28.5, Node 22.21.1) → **GREEN, exit 0**.
+`pnpm check` (pnpm 11.28.5, Node 22.21.1) → **GREEN, exit 0**.
 
 ```
-RÉSULTAT : GREEN  (43.9 s)
+RÉSULTAT : GREEN  (51.1 s)
   ✓ environnement (Node, dépendances)              PASS
-  ✓ typecheck (10 projets, tsc --noEmit)           PASS (10/10)
+  ✓ typecheck (11 projets, tsc --noEmit)           PASS (11/11)
   ✓ lint (eslint .)                                PASS (0 erreur)
   ✓ test de comportement (mock ApiClient)          PASS
   ✓ règles métier partagées (packages/domain)      PASS
+  ✓ validation Zod des formulaires                 PASS
+  ✓ tests unitaires admin                          PASS
   ✓ tests unitaires client (TDD)                   PASS
   ✓ tests serveur (apps/api)                       PASS
   ✓ build API Nest (tsc → dist/api)                PASS
   ✓ build (vite build x3)                          PASS (3/3 apps)
 ```
 
-Les tests API passent également seuls : **34/34**. Détail machine du `pnpm check` :
+Les tests API passent également seuls : **39/39**. Détail machine du `pnpm check` :
 `.check/last-run.json` (généré, non commité).
 
 Serveur HTTP **exécuté** contre PostgreSQL (base `smart_menu`, migrée puis seedée) :
@@ -46,7 +48,7 @@ de test a été arrêté après vérification.
 
 | Fonctionnalité | Preuve exécutable | Statut |
 |---|---|---|
-| Harnais du dépôt (guide, handoff, vérification unique à 9 étapes) | `pnpm check` + `AGENTS.md` + ce fichier | vérifié |
+| Harnais du dépôt (guide, handoff, vérification unique à 11 étapes) | `pnpm check` + `AGENTS.md` + ce fichier | vérifié |
 | Règles métier du mock (20 cas) | `tests/smoke.test.ts` | vérifié |
 | Socle TDD de l'app client (114 cas) | `pnpm test:client` | vérifié |
 | **`@resto-qr/domain`** — règles pures partagées (prix/RG6, taxe, flux de statuts, validation 1re commande, addition par portée, validité de session, convives) | `tests/domain.test.ts` (20 cas) | **done** |
@@ -56,9 +58,12 @@ de test a été arrêté après vérification.
 | **Couche HTTP Nest** (`apps/api/src/http`) : 22 routes du contrat (menu, disponibilité, tables, sessions, convives, clôture, addition, commandes, préparation, lignes indisponibles, paiement, alertes) + filtre d'erreurs `{ code, message }` + CORS dev | `tsc` (typecheck + build) ; serveur compilé démarré et interrogé en HTTP (200/201/200) | **done (exécutée)** |
 | **Démarrage de l'API** : `pnpm dev:api` (`tsc --watch` + `node --watch`), `pnpm start:api`, cible Nx `build`/`serve`, étape `api-build` de `pnpm check`, `.env` chargé (`DATABASE_URL`, `PORT`) | `pnpm check` étape « build API Nest » PASS ; `pnpm dev:api` a servi `/menu` ; `pnpm start:api` (entrée `dist/api/apps/api/src/http/main.js`) a servi l'API sur le port 4200 | **done** |
 | **Authentification persistante et contrôle d'accès** : bootstrap super-admin par variables d'environnement, connexion e-mail/mot de passe, sessions révocables, rôles et isolation restaurant | `apps/api/tests/auth.test.ts` + test HTTP manuel : login, RBAC, cloisonnement tenant, archivage et révocation | **done** |
-| **CRUD restaurants super-admin** : création avec premier gérant, édition, archivage et restauration ; gestion des comptes gérants et du personnel | `apps/api/tests/auth.test.ts` (inclus dans 34/34 tests API) + parcours HTTP manuel complet | **done** |
+| **CRUD restaurants super-admin** : création avec premier gérant, édition, archivage et restauration ; gestion des comptes gérants et du personnel | `apps/api/tests/auth.test.ts` (inclus dans 39/39 tests API) + parcours HTTP manuel complet | **done** |
 | **Connexion des interfaces admin et restaurant** : authentification réelle, gestion des restaurants/comptes via la façade API | typecheck, lint et build des 3 apps dans `pnpm check` ; appels HTTP du parcours admin/gérant vérifiés | **done** |
-| **Autocomplétion d’adresse restaurant** : recherche de suggestions géographiques avec sélection au clavier ou à la souris pour les formulaires création/modification | `pnpm check` : typecheck, lint et builds réussis ; attribution Photon/OpenStreetMap affichée | **done** |
+| **Autocomplétion d’adresse restaurant** : recherche Photon, timeout explicite avec relance, annulation silencieuse des saisies remplacées et rejet des réponses tardives | `pnpm check` GREEN (44 s) ; tests ciblés manuels : timeout, annulation, parsing ; timeout reproduit dans l’interface avec message dédié | **done** |
+| **Validation des formulaires avec Zod** : schémas partagés pour connexion, création/modification de restaurants et comptes gérant/personnel ; messages FR/EN/AR/ES | `pnpm check` GREEN (51.1 s), typecheck 11/11 et tests Zod (connexion, slug, URL, délai, mots de passe et rôles) | **done** |
+| **Logo du restaurant choisi sur le disque** : le champ logo accepte une URL ou un fichier image (PNG/JPEG/WebP/GIF/SVG, 512 Kio max) avec aperçu 80×80, nom du fichier affiché dans le champ (lecture seule), retrait de l’image et erreurs explicites | `pnpm check` GREEN (51.1 s) ; `apps/admin/tests/logo-field.test.ts` (4 cas : nom de fichier affiché, champ en lecture seule, libellé générique, URL éditable) ; tests Zod (data URL image acceptée, non-image et image trop lourde refusées) | **done** |
+| **Envoi du logo vers l’API** : le parseur JSON de Nest plafonnait à 100 Ko et transformait un logo en data URL en 500 ; limite portée à 2 Mo et erreurs de `body-parser` traduites (413 `payload_too_large`) | reproduction avant correctif (payload 273 Ko → **500**) ; après, sur serveur relancé depuis `dist` : `POST /api/admin/restaurants` avec data URL de 699 075 caractères → **201** (logo conservé), `PATCH` équivalent → **200**, corps de 3 Mo → **413 `payload_too_large`** ; `apps/api/tests/error-response.test.ts` (5 cas, suite API 39/39) ; serveur de dev 4200 rechargé vérifié | **done** |
 | **Prisma + schéma PostgreSQL** : 19 tables, 13 enums — miroir de `packages/types` ; client généré (v6.19.3) ; migrations `20261208090000_init` et `20261209090000_auth_and_restaurant_archive` | `prisma migrate status` → les deux migrations à jour avec `prisma.config.ts` chargé | **done (migrations appliquées)** |
 | **Port de persistance + `PrismaStore`** : le cœur ne connaît plus que l'interface `Store` (22 méthodes) ; `MemoryStore` (tests/dev) et `PrismaStore` (PostgreSQL) l'implémentent ; le provider choisit selon `DATABASE_URL` | 22 cas serveur **inchangés** ; `tsc` valide `PrismaStore` ; requêtes réelles via HTTP sur PostgreSQL (menu, session, alertes) | **done (requêtes exécutées)** |
 | **Seeder PostgreSQL** : `prisma db seed` (config `apps/api/prisma.config.ts`), transformation pure testable (`seed-data.ts`) + exécuteur (`seed.ts`, TRUNCATE puis insertion ordonnée) | `apps/api/tests/seed-data.test.ts` (8 cas) ; `pnpm --filter @resto-qr/api run db:seed` → 1 restaurant, 3 utilisateurs, 2 tables, 2 catégories, 3 ingrédients, 3 plats | **done (exécuté)** |
@@ -79,6 +84,13 @@ calcul de prix n'y est réécrit, aucun framework n'est requis pour le tester.
 - **Pas de temps réel** : pas de gateway WebSocket (les `RealtimeEvent` restent simulés).
 - `pnpm typecheck` (via Nx) n'est pas fiable en sandbox : `pnpm check` exécute `tsc`
   directement, sans Nx.
+- **Pas de route d’upload de fichier** : un logo choisi sur le disque est stocké en data URL
+  dans `Restaurant.logoUrl` (limitée à 512 Kio côté formulaire, 2 Mo côté corps HTTP). Une
+  vraie route d’upload (stockage objet + URL courte) reste à faire.
+- **Photon n’a pas répondu depuis l’environnement de validation** : `curl` a expiré après
+  15 s et le navigateur a expiré après 8 s. Le champ signale maintenant clairement le
+  timeout et permet une relance ; les suggestions réelles restent dépendantes de la
+  disponibilité réseau du service Photon.
 
 ## 4. Prochaine étape (une seule, la plus petite qui avance)
 
@@ -103,7 +115,7 @@ couvrir les contrôleurs d'authentification/administration ainsi qu'une erreur
 - `apps/api/package.json` — scripts `build`, `start`, `dev`.
 - `apps/api/project.json` — cibles Nx `build` et `serve`.
 - `package.json` (racine) — `dev:api`, `start:api`.
-- `scripts/check.mjs` — étape `api-build` (9 étapes).
+- `scripts/check.mjs` — typecheck 11 projets et vérification en 11 étapes, dont validation Zod et tests admin.
 - `apps/api/.env.example` — identifiants alignés sur `docker-compose.yml` + `PORT`.
 - `apps/api/prisma/migrations/20261209090000_auth_and_restaurant_archive/` — migration
   additive appliquée pour les identifiants, sessions et archivage.
@@ -112,12 +124,38 @@ couvrir les contrôleurs d'authentification/administration ainsi qu'une erreur
 - `apps/api/src/http/auth.ts`, `auth.controller.ts`, `admin.controller.ts`,
   `users.controller.ts`, `stats.controller.ts` — endpoints et guards.
 - `apps/api/tests/auth.test.ts`, `apps/api/tests/stats.test.ts` — tests des nouveaux
-  comportements (suite API : 34/34).
+  comportements (suite API : 39/39).
 - `apps/admin/src/` et `apps/restaurant/src/` — connexions et parcours de gestion
   authentifiés ; proxies Vite configurés.
 - `apps/admin/src/components/AddressAutocomplete.tsx` et
   `apps/admin/src/services/geocoding.ts` — champ adresse avec suggestions Photon,
-  sélection clavier/souris, chargement, erreur et attribution OpenStreetMap.
+  sélection clavier/souris, chargement, erreurs de timeout distinctes, annulation des
+  recherches obsolètes et attribution OpenStreetMap.
+- `packages/i18n/src/index.ts` — message dédié au timeout de recherche d’adresse (FR/EN/AR/ES).
+- `packages/validation/` — **nouveau paquet** Zod partagé : schémas de connexion, restaurant,
+  gérant et personnel ; `tests/forms.test.ts` couvre les règles principales.
+- `apps/admin/src/App.tsx`, `apps/admin/src/pages/Restaurants.tsx`,
+  `apps/restaurant/src/App.tsx`, `apps/restaurant/src/pages/Manage.tsx` — validation Zod
+  des cinq formulaires HTML des interfaces admin et restaurant.
+- `apps/admin/src/components/LogoInput.tsx` — **nouveau** : sélection d’un fichier image,
+  nom du fichier affiché (champ en lecture seule), aperçu du logo, retrait et messages
+  d’erreur (type ou taille). Le fichier est lu en data URL et enregistré dans `logoUrl`
+  faute de route d’upload côté API.
+- `apps/admin/src/components/logo-field.ts` — **nouveau** : règle d’affichage pure du champ
+  logo (valeur affichée, lecture seule), sans JSX donc testable en process.
+- `apps/admin/tests/` — **nouveau** : runner in-process + `logo-field.test.ts` (4 cas) et
+  `tsconfig.json` ; exécuté par `pnpm test:admin` et par `pnpm check`.
+- `apps/api/src/http/main.ts` — parseur JSON explicite à 2 Mo (`bodyParser: false` +
+  `useBodyParser`) pour accepter un logo en data URL.
+- `apps/api/src/http/error-response.ts` — **nouveau** : traduction pure exception → `{ status, code, message }`,
+  y compris les erreurs `body-parser` (413 au lieu de 500).
+- `apps/api/src/http/api-exception.filter.ts` — délègue à `toErrorResponse`.
+- `apps/api/tests/error-response.test.ts` — **nouveau**, 5 cas (erreur métier, `HttpException`,
+  corps trop volumineux, JSON malformé, erreur inattendue).
+- `apps/admin/package.json`, `apps/restaurant/package.json`, `package.json`,
+  `pnpm-lock.yaml`, `tsconfig.base.json` — dépendances, scripts, verrouillage et alias du
+  paquet de validation.
+- `packages/i18n/src/index.ts` — messages de validation Zod en FR/EN/AR/ES.
 - `packages/api-client/`, `packages/types/src/index.ts`, `packages/i18n/src/index.ts` —
   contrats auth/CRUD, implémentation HTTP/mock et traductions.
 - `.vscode/settings.json` — épingle le serveur de langage Prisma de l'extension à v6.
@@ -143,8 +181,8 @@ couvrir les contrôleurs d'authentification/administration ainsi qu'une erreur
   — dépendance `@resto-qr/domain: workspace:*`.
 - `apps/client/src/services/pricing.ts` — réduit à un **adaptateur** du domaine.
 - `tsconfig.base.json` — alias `@resto-qr/domain`.
-- `scripts/check.mjs` — 10 projets typecheck + étapes `domain` et `api`.
-- `package.json` (racine) — scripts par périmètre (`test:all`, `api:typecheck`,
+- `scripts/check.mjs` — 11 projets typecheck + étapes `domain`, `validation` et `api`.
+- `package.json` (racine) — scripts par périmètre (`test:all`, `test:validation`, `api:typecheck`,
   `api:typecheck:tests`) et **base de données** : `db:up`, `db:setup`, `db:migrate`,
   `db:seed`, `db:reset`, `db:studio`, `db:validate`, `db:generate`, `db:push`,
   `db:down`, `db:logs`.
@@ -266,9 +304,9 @@ couvrir les contrôleurs d'authentification/administration ainsi qu'une erreur
 
 ## Checklist « état propre » (avant de rendre la main)
 
-- [x] **Build** : `pnpm check` → **GREEN, exit 0** (9 étapes, 43.9 s).
-- [x] **Tests** : suite API 34/34 ; les suites façade, domaine et client passent aussi dans
-  `pnpm check`.
+- [x] **Build** : `pnpm check` → **GREEN, exit 0** (11 étapes, 51.1 s).
+- [x] **Tests** : suite API 39/39 ; les suites façade, domaine, validation, admin et client passent aussi dans
+  `pnpm check` ; les schémas Zod ont leurs tests dédiés.
 - [x] **Progression** : ce fichier est à jour, section 4 remplie.
 - [x] **Artefacts** : pas de `dist/`, pas de `.check/` commité (gitignore), pas de fichier temporaire.
 - [x] **Démarrage** : `pnpm dev:api` et `pnpm start:api` vérifiés en HTTP sur PostgreSQL ;

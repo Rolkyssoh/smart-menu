@@ -1,9 +1,15 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from '@resto-qr/i18n';
 import { Badge, Card, PasswordInput, Spinner } from '@resto-qr/ui';
-import type { Currency, Restaurant, User } from '@resto-qr/types';
+import type { CreateRestaurantPayload, Currency, Restaurant, UpdateRestaurantPayload, User } from '@resto-qr/types';
 import { api } from '../api';
 import { AddressAutocomplete } from '../components/AddressAutocomplete';
+import { LogoInput } from '../components/LogoInput';
+import {
+  createRestaurantFormSchema,
+  managerAccountFormSchema,
+  restaurantFormSchema,
+} from '@resto-qr/validation';
 
 interface RestaurantForm {
   name: string;
@@ -90,37 +96,41 @@ export function Restaurants() {
 
   const saveRestaurant = async (event: FormEvent) => {
     event.preventDefault();
-    setSaving(true);
     setError('');
     setNotice('');
-    const data = {
-      name: form.name.trim(),
-      slug: form.slug,
-      currency: form.currency,
-      address: form.address.trim() || undefined,
-      logoUrl: form.logoUrl.trim() || undefined,
-      settings: {
-        alertDelaySeconds: Number(form.alertDelaySeconds),
-        cancellationRules: form.cancellationRules,
-      },
-    };
+    let operation:
+      | { type: 'update'; restaurantId: string; payload: UpdateRestaurantPayload }
+      | { type: 'create'; payload: CreateRestaurantPayload };
+    if (editingId) {
+      const validation = restaurantFormSchema.safeParse(form);
+      if (!validation.success) {
+        setError(t(validation.error.issues[0]?.message ?? 'validation.invalid'));
+        return;
+      }
+      operation = {
+        type: 'update',
+        restaurantId: editingId,
+        payload: {
+          ...validation.data,
+          address: validation.data.address ?? null,
+          logoUrl: validation.data.logoUrl ?? null,
+        },
+      };
+    } else {
+      const validation = createRestaurantFormSchema.safeParse(form);
+      if (!validation.success) {
+        setError(t(validation.error.issues[0]?.message ?? 'validation.invalid'));
+        return;
+      }
+      operation = { type: 'create', payload: validation.data };
+    }
+    setSaving(true);
     try {
-      if (editingId) {
-        await api.updateRestaurant(editingId, {
-          ...data,
-          address: form.address.trim() || null,
-          logoUrl: form.logoUrl.trim() || null,
-        });
+      if (operation.type === 'update') {
+        await api.updateRestaurant(operation.restaurantId, operation.payload);
         setNotice(t('common.save'));
       } else {
-        const result = await api.createRestaurant({
-          ...data,
-          manager: {
-            name: form.managerName.trim(),
-            email: form.managerEmail,
-            password: form.managerPassword,
-          },
-        });
+        const result = await api.createRestaurant(operation.payload);
         setNotice(`${t('admin.managerCreated')} · ${result.manager.email}`);
       }
       setEditingId(null);
@@ -165,11 +175,18 @@ export function Restaurants() {
     event.preventDefault();
     if (!usersRestaurant) return;
     setError('');
+    const validation = managerAccountFormSchema.safeParse({
+      name: managerName,
+      email: managerEmail,
+      password: managerPassword,
+    });
+    if (!validation.success) {
+      setError(t(validation.error.issues[0]?.message ?? 'validation.invalid'));
+      return;
+    }
     try {
       const created = await api.createRestaurantUser(usersRestaurant.id, {
-        name: managerName.trim(),
-        email: managerEmail,
-        password: managerPassword,
+        ...validation.data,
         role: 'manager',
       });
       setUsers((current) => [...current, created]);
@@ -236,7 +253,7 @@ export function Restaurants() {
 
       {formOpen && (
         <Card className="mb-5 p-4">
-          <form onSubmit={saveRestaurant} className="grid gap-3 md:grid-cols-2">
+          <form noValidate onSubmit={saveRestaurant} className="grid gap-3 md:grid-cols-2">
             <h3 className="md:col-span-2 text-base font-semibold">
               {editingId ? t('admin.editRestaurant') : t('admin.addRestaurant')}
             </h3>
@@ -276,10 +293,12 @@ export function Restaurants() {
               value={form.address}
               onChange={(address) => setField('address', address)}
             />
-            <label className="text-sm font-medium">
-              {t('admin.restaurantLogo')}
-              <input type="url" className={inputClass} value={form.logoUrl} onChange={(e) => setField('logoUrl', e.target.value)} />
-            </label>
+            <LogoInput
+              id="restaurant-logo"
+              value={form.logoUrl}
+              onChange={(logoUrl) => setField('logoUrl', logoUrl)}
+              inputClassName={inputClass}
+            />
             <label className="text-sm font-medium">
               {t('admin.alertDelay')}
               <input type="number" min="0" step="1" required className={inputClass} value={form.alertDelaySeconds} onChange={(e) => setField('alertDelaySeconds', e.target.value)} />
@@ -376,7 +395,7 @@ export function Restaurants() {
               </li>
             ))}
           </ul>
-          {!usersRestaurant.archivedAt && <form onSubmit={addManager} className="grid gap-3 border-t pt-4 md:grid-cols-2">
+          {!usersRestaurant.archivedAt && <form noValidate onSubmit={addManager} className="grid gap-3 border-t pt-4 md:grid-cols-2">
             <h4 className="md:col-span-2 font-semibold">{t('admin.firstManager')}</h4>
             <label className="text-sm font-medium">
               {t('restaurant.staffName')}

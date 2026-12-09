@@ -1,6 +1,10 @@
 import { useEffect, useState, type KeyboardEvent } from 'react';
 import { i18n, useTranslation, type LanguageCode } from '@resto-qr/i18n';
-import { searchAddresses, type AddressSuggestion } from '../services/geocoding';
+import {
+  AddressSearchTimeoutError,
+  searchAddresses,
+  type AddressSuggestion,
+} from '../services/geocoding';
 
 interface AddressAutocompleteProps {
   id: string;
@@ -23,7 +27,7 @@ export function AddressAutocomplete({ id, value, onChange }: AddressAutocomplete
   const [suggestions, setSuggestions] = useState<AddressSuggestion[]>([]);
   const [activeIndex, setActiveIndex] = useState(-1);
   const [loading, setLoading] = useState(false);
-  const [searchFailed, setSearchFailed] = useState(false);
+  const [searchError, setSearchError] = useState<'failed' | 'timeout' | null>(null);
   const [retryCount, setRetryCount] = useState(0);
   const listId = `${id}-suggestions`;
 
@@ -33,7 +37,7 @@ export function AddressAutocomplete({ id, value, onChange }: AddressAutocomplete
       setSuggestions([]);
       setActiveIndex(-1);
       setLoading(false);
-      setSearchFailed(false);
+      setSearchError(null);
       return;
     }
 
@@ -41,13 +45,16 @@ export function AddressAutocomplete({ id, value, onChange }: AddressAutocomplete
     setSuggestions([]);
     setActiveIndex(-1);
     setLoading(true);
-    setSearchFailed(false);
+    setSearchError(null);
 
     const timeout = window.setTimeout(() => {
       void searchAddresses(query, language, controller.signal)
-        .then(setSuggestions)
-        .catch(() => {
-          if (!controller.signal.aborted) setSearchFailed(true);
+        .then((results) => {
+          if (!controller.signal.aborted) setSuggestions(results);
+        })
+        .catch((error: unknown) => {
+          if (controller.signal.aborted) return;
+          setSearchError(error instanceof AddressSearchTimeoutError ? 'timeout' : 'failed');
         })
         .finally(() => {
           if (!controller.signal.aborted) setLoading(false);
@@ -181,14 +188,20 @@ export function AddressAutocomplete({ id, value, onChange }: AddressAutocomplete
           {t('admin.addressSearchLoading')}
         </p>
       )}
-      {isOpen && !loading && suggestions.length === 0 && !searchFailed && value.trim().length >= 3 && (
+      {isOpen && !loading && suggestions.length === 0 && !searchError && value.trim().length >= 3 && (
         <p role="status" className="mt-1 text-xs text-slate-500">
           {t('admin.addressSearchNoResults')}
         </p>
       )}
-      {searchFailed && (
+      {searchError && (
         <p role="alert" className="mt-1 flex items-center gap-2 text-xs text-red-700">
-          <span>{t('admin.addressSearchError')}</span>
+          <span>
+            {t(
+              searchError === 'timeout'
+                ? 'admin.addressSearchTimeout'
+                : 'admin.addressSearchError'
+            )}
+          </span>
           <button
             type="button"
             onClick={() => setRetryCount((current) => current + 1)}

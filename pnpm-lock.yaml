@@ -47,6 +47,9 @@ importers:
       '@resto-qr/ui':
         specifier: workspace:*
         version: link:../../packages/ui
+      '@resto-qr/validation':
+        specifier: workspace:*
+        version: link:../../packages/validation
       react:
         specifier: ^19.0.0
         version: 19.3.1
@@ -191,6 +194,9 @@ importers:
       '@resto-qr/ui':
         specifier: workspace:*
         version: link:../../packages/ui
+      '@resto-qr/validation':
+        specifier: workspace:*
+        version: link:../../packages/validation
       react:
         specifier: ^19.0.0
         version: 19.3.1
@@ -289,6 +295,16 @@ importers:
       react-dom:
         specifier: ^19.0.0
         version: 19.3.1(react@19.3.1)
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+
+  packages/validation:
+    dependencies:
+      zod:
+        specifier: ^3.24.2
+        version: 3.25.76
+    devDependencies:
       typescript:
         specifier: ^5.7.2
         version: 5.9.3
@@ -3798,6 +3814,9 @@ packages:
   yocto-queue@0.1.0:
     resolution: {integrity: sha512-rVksvsnNCdJ/ohGc6xgPwyN8eheCxsiLM8mxuE/t/mOVqJewPuO1miLpTHQiRgTKCLexL4MeAFVagts7HmNZ2Q==}
     engines: {node: '>=10'}
+
+  zod@3.25.76:
+    resolution: {integrity: sha512-gzUt/qt81nXsFGKIFcC3YnfEAx5NkunCfnDlvuBSSFS02bcXu4Lmea0AFIUwbLWxWPx3d9p8S5QoaujKcNQxcQ==}
 
 snapshots:
 
@@ -7531,3 +7550,5 @@ snapshots:
       yargs-parser: 21.1.1
 
   yocto-queue@0.1.0: {}
+
+  zod@3.25.76: {}
