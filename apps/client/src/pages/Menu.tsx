@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from '@resto-qr/i18n';
 import { EmptyState, Spinner } from '@resto-qr/ui';
@@ -55,12 +55,26 @@ export function Menu() {
   const { t } = useTranslation();
   const { addToCart, tableNumber, isFavorite, toggleFavorite } = useApp();
   const [menu, setMenu] = useState<MenuType | null>(null);
+  const [menuError, setMenuError] = useState('');
   const [cat, setCat] = useState<string | null>(null);
   const [query, setQuery] = useState('');
 
+  // Un restaurant inconnu (lien ou QR erroné) ou une API coupée doit afficher une
+  // erreur avec relance, jamais un chargement sans fin.
+  const loadMenu = useCallback(() => {
+    setMenuError('');
+    setMenu(null);
+    api.getMenu(RESTAURANT_ID).then(
+      (loaded) => setMenu(loaded),
+      (reason: unknown) => {
+        setMenuError(reason instanceof Error ? reason.message : t('common.error'));
+      }
+    );
+  }, [t]);
+
   useEffect(() => {
-    api.getMenu(RESTAURANT_ID).then((m) => setMenu(m));
-  }, []);
+    loadMenu();
+  }, [loadMenu]);
 
   const visible = useMemo(
     () => (menu ? filterMenu(menu, { categoryId: cat, query }) : []),
@@ -68,6 +82,22 @@ export function Menu() {
   );
 
   if (!menu) {
+    if (menuError) {
+      return (
+        <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-cream px-6 text-center">
+          <p role="alert" className="text-sm font-semibold text-red-700">
+            {menuError}
+          </p>
+          <button
+            type="button"
+            onClick={loadMenu}
+            className="rounded-xl bg-forest px-4 py-2 text-sm font-bold text-cream"
+          >
+            {t('common.retry')}
+          </button>
+        </div>
+      );
+    }
     return (
       <div className="flex min-h-screen items-center justify-center bg-cream">
         <Spinner />

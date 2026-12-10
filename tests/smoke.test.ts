@@ -461,3 +461,20 @@ test('clôturer une session libère la table', async () => {
   assert.equal(freed?.status, 'free', 'la table est libérée à la clôture');
 });
 
+
+test('le profil public du restaurant diffuse le logo enregistré', async () => {
+  const initial = await api.getRestaurantProfile(RESTAURANT);
+  assert.equal('settings' in initial, false, 'les réglages internes ne sont pas publics');
+
+  try {
+    await api.updateRestaurant(RESTAURANT, { logoUrl: 'https://cdn.test/logo.png' });
+    const profile = await api.getRestaurantProfile(RESTAURANT);
+    assert.equal(profile.logoUrl, 'https://cdn.test/logo.png');
+    assert.equal(profile.id, RESTAURANT);
+  } finally {
+    await api.updateRestaurant(RESTAURANT, { logoUrl: null });
+  }
+
+  const restored = await api.getRestaurantProfile(RESTAURANT);
+  assert.equal(restored.logoUrl, undefined, 'retirer le logo revient au repli');
+});

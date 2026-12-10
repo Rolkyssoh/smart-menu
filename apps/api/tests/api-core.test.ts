@@ -56,6 +56,20 @@ test('un restaurant inconnu est refusé (404, isolation multi-tenant)', async ()
   await expectApiError(api.getMenu('resto_2'), 404, /Restaurant inconnu/);
 });
 
+test('le profil public expose le logo enregistré, sans les réglages internes', async () => {
+  const { api, store } = makeApi();
+  store.restaurant.logoUrl = 'https://cdn.test/logo-dar-zitoun.png';
+
+  const profile = await api.getRestaurantProfile('resto_1');
+  assert.equal(profile.id, 'resto_1');
+  assert.equal(profile.name, store.restaurant.name);
+  assert.equal(profile.logoUrl, 'https://cdn.test/logo-dar-zitoun.png');
+  assert.equal('settings' in profile, false, 'les réglages ne sont pas publics');
+  assert.equal('address' in profile, false, 'l’adresse ne fait pas partie du profil');
+
+  await expectApiError(api.getRestaurantProfile('resto_2'), 404, /Restaurant inconnu/);
+});
+
 test('un plat rendu indisponible n’est plus commandable (409)', async () => {
   const { api } = makeApi();
   await api.setDishAvailability('resto_1', 'dish_tajine', false);

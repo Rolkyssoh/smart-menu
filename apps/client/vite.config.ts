@@ -49,5 +49,6 @@ export default defineConfig({
       },
     }),
   ],
-  server: { port: 5173 },
+  // Le logo du restaurant vient de l'API réelle (parcours de commande encore sur mock).
+  server: { port: 5173, proxy: { '/api': { target: 'http://localhost:4200', changeOrigin: true } } },
 });

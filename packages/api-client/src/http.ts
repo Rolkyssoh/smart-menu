@@ -18,6 +18,7 @@ import type {
   PaymentScope,
   PlaceOrderPayload,
   Restaurant,
+  RestaurantProfile,
   Session,
   StatsSummary,
   Subscription,
@@ -95,6 +96,9 @@ export class HttpApiClient implements ApiClient {
     }
   }
 
+  getRestaurantProfile(restaurantId: string) {
+    return this.request<RestaurantProfile>(`/restaurants/${restaurantId}`);
+  }
   getMenu(restaurantId: string) {
     return this.request<Menu>(`/restaurants/${restaurantId}/menu`);
   }

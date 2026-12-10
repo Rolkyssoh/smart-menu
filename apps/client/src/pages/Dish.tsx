@@ -40,11 +40,24 @@ export function DishPage() {
   const [added, setAdded] = useState<string[]>([]);
   const [note, setNote] = useState('');
 
+  const [loadFailed, setLoadFailed] = useState(false);
+
   useEffect(() => {
     api
       .getMenu(RESTAURANT_ID)
-      .then((m) => setDish(m.dishes.find((d) => d.id === dishId) ?? null));
+      .then((m) => setDish(m.dishes.find((d) => d.id === dishId) ?? null))
+      .catch(() => setLoadFailed(true));
   }, [dishId]);
+
+  if (loadFailed) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-cream px-6 text-center">
+        <p role="alert" className="text-sm font-semibold text-red-700">
+          {t('common.error')}
+        </p>
+      </div>
+    );
+  }
 
   if (!dish) return null;
 

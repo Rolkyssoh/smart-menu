@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { LoginPayload, Role, User } from '@resto-qr/types';
+import type { LoginPayload, RestaurantProfile, Role, User } from '@resto-qr/types';
 import { useTranslation } from '@resto-qr/i18n';
 import { api } from './api';
 
@@ -8,6 +8,8 @@ export type StaffRole = Exclude<Role, 'client' | 'platform_admin'>;
 
 interface Auth {
   user: User | null;
+  /** Profil public du restaurant (nom, logo) affiché dans l'en-tête. */
+  profile: RestaurantProfile | null;
   role: StaffRole | null;
   restaurantId: string | null;
   loading: boolean;
@@ -25,8 +27,32 @@ function isStaffRole(role: Role): role is StaffRole {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
   const [user, setUser] = useState<User | null>(null);
+  const [profile, setProfile] = useState<RestaurantProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+
+  const restaurantId = user?.restaurantId ?? null;
+
+  // Logo enregistré par le restaurant : le terminal affiche la même identité que le
+  // client et l'admin. Un échec réseau laisse l'emblème par défaut.
+  useEffect(() => {
+    if (!restaurantId) {
+      setProfile(null);
+      return;
+    }
+    let active = true;
+    api
+      .getRestaurantProfile(restaurantId)
+      .then((next) => {
+        if (active) setProfile(next);
+      })
+      .catch(() => {
+        if (active) setProfile(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [restaurantId]);
 
   useEffect(() => {
     let active = true;
@@ -55,6 +81,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo<Auth>(
     () => ({
       user,
+      profile,
       role: user && isStaffRole(user.role) ? user.role : null,
       restaurantId: user?.restaurantId ?? null,
       loading,
@@ -78,7 +105,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       },
     }),
-    [error, loading, t, user]
+    [error, loading, profile, t, user]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

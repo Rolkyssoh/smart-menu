@@ -206,6 +206,9 @@ const resources: Resource = {
         staffRole: 'Rôle',
         staffPasswordHint: '12 caractères minimum',
         createStaff: 'Créer le compte',
+        clientAccess: 'Accès client',
+        clientAccessHint:
+          'Lien à partager ou à encoder dans un QR code pour ouvrir le menu de ce restaurant.',
         inProgress: 'en cours',
         todo: 'À traiter',
         treated: 'Traité',
@@ -452,6 +455,9 @@ const resources: Resource = {
         staffRole: 'Role',
         staffPasswordHint: 'At least 12 characters',
         createStaff: 'Create account',
+        clientAccess: 'Client access',
+        clientAccessHint:
+          'Link to share or encode in a QR code to open this restaurant’s menu.',
         inProgress: 'in progress',
         todo: 'To handle',
         treated: 'Handled',
@@ -698,6 +704,8 @@ const resources: Resource = {
         staffRole: 'الدور',
         staffPasswordHint: '12 حرفاً على الأقل',
         createStaff: 'إنشاء الحساب',
+        clientAccess: 'وصول العملاء',
+        clientAccessHint: 'رابط للمشاركة أو لتضمينه في رمز QR لفتح قائمة هذا المطعم.',
         inProgress: 'قيد التنفيذ',
         todo: 'للمعالجة',
         treated: 'تمت المعالجة',
@@ -944,6 +952,9 @@ const resources: Resource = {
         staffRole: 'Rol',
         staffPasswordHint: 'Al menos 12 caracteres',
         createStaff: 'Crear cuenta',
+        clientAccess: 'Acceso de clientes',
+        clientAccessHint:
+          'Enlace para compartir o incluir en un código QR y abrir el menú de este restaurante.',
         inProgress: 'en curso',
         todo: 'Por atender',
         treated: 'Atendido',

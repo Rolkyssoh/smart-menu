@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { buildQrUrl, parseQrTarget } from '../src/services/qr.ts';
+import { DEFAULT_QR_BASE, buildQrUrl, parseQrTarget, restaurantAccessUrl } from '../src/services/qr.ts';
 
 test('URL complète : restaurant + table', () => {
   assert.deepEqual(parseQrTarget('https://app.resto-qr.ma/?resto=resto_1&table=table_8'), {
@@ -58,4 +58,12 @@ test('les valeurs sont nettoyées (espaces encodés)', () => {
     restaurantId: 'resto_1',
     tableId: 'table_8',
   });
+});
+
+test("l'URL d'accès d'un restaurant est affichée sans table (gérant et admin)", () => {
+  const url = restaurantAccessUrl('resto_1');
+
+  assert.equal(url, `${DEFAULT_QR_BASE}?resto=resto_1`);
+  assert.ok(!url.includes('table='), 'aucune table dans l’URL d’accès du restaurant');
+  assert.deepEqual(parseQrTarget(url), { restaurantId: 'resto_1' });
 });

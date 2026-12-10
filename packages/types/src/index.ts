@@ -87,6 +87,18 @@ export interface Restaurant {
   archivedAt?: string;
 }
 
+/**
+ * Profil public d'un restaurant : ce que les interfaces client et terminal affichent
+ * (emblème, nom). Les réglages internes du restaurant n'en font pas partie.
+ */
+export interface RestaurantProfile {
+  id: string;
+  name: string;
+  slug: string;
+  currency: Currency;
+  logoUrl?: string;
+}
+
 export interface Category {
   id: string;
   restaurantId: string;

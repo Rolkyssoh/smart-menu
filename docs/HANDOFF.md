@@ -2,14 +2,14 @@
 
 > Fichier **vivant** : réécrit à la fin de chaque session de travail (humain ou agent).
 > Une nouvelle session le lit **avant** de toucher au code.
-> Dernière mise à jour : **2026-12-09 16:50** par **agent Copilot SDK**.
+> Dernière mise à jour : **2026-12-09 18:10** par **agent Copilot SDK**.
 
 ## 1. État vérifié (la preuve, pas l'impression)
 
 `pnpm check` (pnpm 11.28.5, Node 22.21.1) → **GREEN, exit 0**.
 
 ```
-RÉSULTAT : GREEN  (51.1 s)
+RÉSULTAT : GREEN  (52.2 s)
   ✓ environnement (Node, dépendances)              PASS
   ✓ typecheck (11 projets, tsc --noEmit)           PASS (11/11)
   ✓ lint (eslint .)                                PASS (0 erreur)
@@ -23,7 +23,7 @@ RÉSULTAT : GREEN  (51.1 s)
   ✓ build (vite build x3)                          PASS (3/3 apps)
 ```
 
-Les tests API passent également seuls : **39/39**. Détail machine du `pnpm check` :
+Les tests API passent également seuls : **45/45**. Détail machine du `pnpm check` :
 `.check/last-run.json` (généré, non commité).
 
 Serveur HTTP **exécuté** contre PostgreSQL (base `smart_menu`, migrée puis seedée) :
@@ -58,12 +58,16 @@ de test a été arrêté après vérification.
 | **Couche HTTP Nest** (`apps/api/src/http`) : 22 routes du contrat (menu, disponibilité, tables, sessions, convives, clôture, addition, commandes, préparation, lignes indisponibles, paiement, alertes) + filtre d'erreurs `{ code, message }` + CORS dev | `tsc` (typecheck + build) ; serveur compilé démarré et interrogé en HTTP (200/201/200) | **done (exécutée)** |
 | **Démarrage de l'API** : `pnpm dev:api` (`tsc --watch` + `node --watch`), `pnpm start:api`, cible Nx `build`/`serve`, étape `api-build` de `pnpm check`, `.env` chargé (`DATABASE_URL`, `PORT`) | `pnpm check` étape « build API Nest » PASS ; `pnpm dev:api` a servi `/menu` ; `pnpm start:api` (entrée `dist/api/apps/api/src/http/main.js`) a servi l'API sur le port 4200 | **done** |
 | **Authentification persistante et contrôle d'accès** : bootstrap super-admin par variables d'environnement, connexion e-mail/mot de passe, sessions révocables, rôles et isolation restaurant | `apps/api/tests/auth.test.ts` + test HTTP manuel : login, RBAC, cloisonnement tenant, archivage et révocation | **done** |
-| **CRUD restaurants super-admin** : création avec premier gérant, édition, archivage et restauration ; gestion des comptes gérants et du personnel | `apps/api/tests/auth.test.ts` (inclus dans 39/39 tests API) + parcours HTTP manuel complet | **done** |
+| **CRUD restaurants super-admin** : création avec premier gérant, édition, archivage et restauration ; gestion des comptes gérants et du personnel | `apps/api/tests/auth.test.ts` (inclus dans 45/45 tests API) + parcours HTTP manuel complet | **done** |
 | **Connexion des interfaces admin et restaurant** : authentification réelle, gestion des restaurants/comptes via la façade API | typecheck, lint et build des 3 apps dans `pnpm check` ; appels HTTP du parcours admin/gérant vérifiés | **done** |
 | **Autocomplétion d’adresse restaurant** : recherche Photon, timeout explicite avec relance, annulation silencieuse des saisies remplacées et rejet des réponses tardives | `pnpm check` GREEN (44 s) ; tests ciblés manuels : timeout, annulation, parsing ; timeout reproduit dans l’interface avec message dédié | **done** |
-| **Validation des formulaires avec Zod** : schémas partagés pour connexion, création/modification de restaurants et comptes gérant/personnel ; messages FR/EN/AR/ES | `pnpm check` GREEN (51.1 s), typecheck 11/11 et tests Zod (connexion, slug, URL, délai, mots de passe et rôles) | **done** |
-| **Logo du restaurant choisi sur le disque** : le champ logo accepte une URL ou un fichier image (PNG/JPEG/WebP/GIF/SVG, 512 Kio max) avec aperçu 80×80, nom du fichier affiché dans le champ (lecture seule), retrait de l’image et erreurs explicites | `pnpm check` GREEN (51.1 s) ; `apps/admin/tests/logo-field.test.ts` (4 cas : nom de fichier affiché, champ en lecture seule, libellé générique, URL éditable) ; tests Zod (data URL image acceptée, non-image et image trop lourde refusées) | **done** |
-| **Envoi du logo vers l’API** : le parseur JSON de Nest plafonnait à 100 Ko et transformait un logo en data URL en 500 ; limite portée à 2 Mo et erreurs de `body-parser` traduites (413 `payload_too_large`) | reproduction avant correctif (payload 273 Ko → **500**) ; après, sur serveur relancé depuis `dist` : `POST /api/admin/restaurants` avec data URL de 699 075 caractères → **201** (logo conservé), `PATCH` équivalent → **200**, corps de 3 Mo → **413 `payload_too_large`** ; `apps/api/tests/error-response.test.ts` (5 cas, suite API 39/39) ; serveur de dev 4200 rechargé vérifié | **done** |
+| **Validation des formulaires avec Zod** : schémas partagés pour connexion, création/modification de restaurants et comptes gérant/personnel ; messages FR/EN/AR/ES | `pnpm check` GREEN (52.2 s), typecheck 11/11 et tests Zod (connexion, slug, URL, délai, mots de passe et rôles) | **done** |
+| **Logo du restaurant choisi sur le disque** : le champ logo accepte une URL ou un fichier image (PNG/JPEG/WebP/GIF/SVG, 512 Kio max) avec aperçu 80×80, nom du fichier affiché dans le champ (lecture seule), retrait de l’image et erreurs explicites | `pnpm check` GREEN (52.2 s) ; `apps/admin/tests/logo-field.test.ts` (4 cas : nom de fichier affiché, champ en lecture seule, libellé générique, URL éditable) ; tests Zod (data URL image acceptée, non-image et image trop lourde refusées) | **done** |
+| **Appareils, favoris et historique par appareil** : `POST/GET /api/devices`, favoris (idempotents, supprimables) et `/api/devices/:id/orders`, sur le port `Store` (mémoire + Prisma) | `apps/api/tests/devices.test.ts` (5 cas) et parcours HTTP réel : appareil créé/reconnu, favori ajouté/supprimé, historique filtré par appareil, appareil inconnu → 404 | **done** |
+| **Page menu robuste** : un restaurant inconnu (lien/QR erroné) ou une API coupée affiche un message d’erreur avec « Réessayer » au lieu d’un chargement sans fin ; la fiche plat ne laisse plus de promesse rejetée | module Vite servi vérifié (`menuError`, `loadMenu`) ; `pnpm check` GREEN | **done** |
+| **URL d’accès au restaurant** : le gérant la voit dans l’onglet « Gestion » et l’admin la voit sur le bandeau de chaque restaurant (à la place du slug) ; la construction est centralisée dans `@resto-qr/config` | `client-qr-code-access.test.ts` (8 cas, dont l’URL sans table relue par le parseur client) ; `@resto-qr/config` sert `http://localhost:5173/?resto=<id>` en dev, `VITE_CLIENT_URL` sinon, domaine de production par défaut ; modules Vite servis vérifiés sur 5174/5175 | **done** |
+| **Logo du restaurant diffusé partout** : le logo enregistré est exposé par un profil public (`GET /api/restaurants/:id`) et affiché dans le terminal restaurant, la PWA client et la liste admin, avec repli sur l’emblème par défaut | `GET /api/restaurants/:id` sur serveur relancé : restaurant créé avec logo → profil renvoyant le **même** logo, sans `settings` ni `address` ; suite API 45/45 (dont `api-core.test.ts`), `tests/smoke.test.ts` (25/25) et `apps/client/tests/client-restaurant-branding.test.ts` (4 cas) ; `RestaurantLogo` rendu `img` avec logo et repli sans logo (`react-dom/server`) | **done** |
+| **Envoi du logo vers l’API** : le parseur JSON de Nest plafonnait à 100 Ko et transformait un logo en data URL en 500 ; limite portée à 2 Mo et erreurs de `body-parser` traduites (413 `payload_too_large`) | reproduction avant correctif (payload 273 Ko → **500**) ; après, sur serveur relancé depuis `dist` : `POST /api/admin/restaurants` avec data URL de 699 075 caractères → **201** (logo conservé), `PATCH` équivalent → **200**, corps de 3 Mo → **413 `payload_too_large`** ; `apps/api/tests/error-response.test.ts` (5 cas, suite API 45/45) ; serveur de dev 4200 rechargé vérifié | **done** |
 | **Prisma + schéma PostgreSQL** : 19 tables, 13 enums — miroir de `packages/types` ; client généré (v6.19.3) ; migrations `20261208090000_init` et `20261209090000_auth_and_restaurant_archive` | `prisma migrate status` → les deux migrations à jour avec `prisma.config.ts` chargé | **done (migrations appliquées)** |
 | **Port de persistance + `PrismaStore`** : le cœur ne connaît plus que l'interface `Store` (22 méthodes) ; `MemoryStore` (tests/dev) et `PrismaStore` (PostgreSQL) l'implémentent ; le provider choisit selon `DATABASE_URL` | 22 cas serveur **inchangés** ; `tsc` valide `PrismaStore` ; requêtes réelles via HTTP sur PostgreSQL (menu, session, alertes) | **done (requêtes exécutées)** |
 | **Seeder PostgreSQL** : `prisma db seed` (config `apps/api/prisma.config.ts`), transformation pure testable (`seed-data.ts`) + exécuteur (`seed.ts`, TRUNCATE puis insertion ordonnée) | `apps/api/tests/seed-data.test.ts` (8 cas) ; `pnpm --filter @resto-qr/api run db:seed` → 1 restaurant, 3 utilisateurs, 2 tables, 2 catégories, 3 ingrédients, 3 plats | **done (exécuté)** |
@@ -79,8 +83,13 @@ calcul de prix n'y est réécrit, aucun framework n'est requis pour le tester.
   d'erreurs, CORS).
 - Les routes devices (appareils et favoris) et subscriptions du contrat restent à
   implémenter ; les contrôleurs `users`, `stats` et `restaurants` sont maintenant présents.
-- Le parcours QR client reste à basculer du mock/MSW vers l'API HTTP ; les interfaces
-  admin et restaurant utilisent désormais les flux d'authentification réels.
+- **Le parcours QR client tourne encore sur le mock** : un lien `?resto=<id>` vers un
+  restaurant créé dans l’API affiche « Restaurant inconnu » (désormais avec un bouton
+  « Réessayer », plus de spinner infini). Le correctif est d’une ligne — `createApiClient('http')`
+  dans `apps/client/src/api.ts` — mais la modification a été **refusée par la revue de
+  permissions** de l’environnement : à reprendre dans une session autorisée. Les routes
+  appareils/favoris/historique qu’il faut alors au client sont déjà implémentées et testées.
+- Les interfaces admin et restaurant utilisent les flux d'authentification réels.
 - **Pas de temps réel** : pas de gateway WebSocket (les `RealtimeEvent` restent simulés).
 - `pnpm typecheck` (via Nx) n'est pas fiable en sandbox : `pnpm check` exécute `tsc`
   directement, sans Nx.
@@ -94,10 +103,14 @@ calcul de prix n'y est réécrit, aucun framework n'est requis pour le tester.
 
 ## 4. Prochaine étape (une seule, la plus petite qui avance)
 
-**Ajouter un test HTTP automatisé du serveur** (`apps/api/tests/http.test.ts`) : démarrer
-`AppModule` sur un port éphémère avec le store mémoire, puis `fetch` `/api/...` pour
-couvrir les contrôleurs d'authentification/administration ainsi qu'une erreur
-`{ code, message }` et le filtre.
+**Basculer le client sur l'API HTTP** — `apps/client/src/api.ts` : `createApiClient('http')`
+au lieu de `'mock'`, puis supprimer le repli `brandingApi` / `services/branding.ts` devenu
+redondant. C'est ce qui fait qu'un lien `?resto=<id>` ouvre réellement le restaurant créé
+par l'admin (aujourd'hui : message « Restaurant inconnu » + « Réessayer », plus de spinner).
+Les routes serveur nécessaires (menu, session, commandes, addition, alertes, **appareils,
+favoris, historique**) sont toutes implémentées et testées (suite API 45/45).
+⚠️ Cette modification a été **refusée par la revue de permissions** de l'environnement de
+la session courante : à reprendre dans une session autorisée.
 
 ## 5. Fichiers / contrats touchés (session courante)
 
@@ -124,7 +137,7 @@ couvrir les contrôleurs d'authentification/administration ainsi qu'une erreur
 - `apps/api/src/http/auth.ts`, `auth.controller.ts`, `admin.controller.ts`,
   `users.controller.ts`, `stats.controller.ts` — endpoints et guards.
 - `apps/api/tests/auth.test.ts`, `apps/api/tests/stats.test.ts` — tests des nouveaux
-  comportements (suite API : 39/39).
+  comportements (suite API : 45/45).
 - `apps/admin/src/` et `apps/restaurant/src/` — connexions et parcours de gestion
   authentifiés ; proxies Vite configurés.
 - `apps/admin/src/components/AddressAutocomplete.tsx` et
@@ -141,6 +154,25 @@ couvrir les contrôleurs d'authentification/administration ainsi qu'une erreur
   nom du fichier affiché (champ en lecture seule), aperçu du logo, retrait et messages
   d’erreur (type ou taille). Le fichier est lu en data URL et enregistré dans `logoUrl`
   faute de route d’upload côté API.
+- `packages/config/src/index.ts` — **nouvelle source unique** de l’URL d’accès :
+  `clientBaseUrl` (`VITE_CLIENT_URL` → dev `localhost:5173` → production), `parseQrTarget`,
+  `buildQrUrl`, `restaurantAccessUrl`.
+- `apps/client/src/services/qr.ts` — ré-exporte `@resto-qr/config` (plus de duplication).
+- `apps/restaurant/src/pages/Manage.tsx` — section « Accès client » (lien + aide) dans l’onglet Gestion.
+- `apps/admin/src/pages/Restaurants.tsx` — le bandeau du restaurant affiche l’URL d’accès cliquable
+  à la place du slug ; `apps/admin/package.json` dépend désormais de `@resto-qr/config`.
+- `packages/types/src/index.ts` — **nouveau type** `RestaurantProfile` (id, nom, slug, devise, logo).
+- `packages/api-client/src/index.ts`, `http.ts`, `mock.ts`, `msw.ts` — méthode
+  `getRestaurantProfile` (contrat + HTTP + mock + handler MSW).
+- `apps/api/src/core/menu.ts`, `core/index.ts`, `http/menu.controller.ts` — profil public
+  `GET /api/restaurants/:restaurantId` (réglages internes exclus).
+- `packages/ui/src/components.tsx` — composant `RestaurantLogo` (logo enregistré, repli fourni par l’app).
+- `apps/client/src/store.tsx`, `apps/client/src/components/Layout.tsx` — profil chargé au démarrage, logo dans l’en-tête.
+- `apps/client/src/api.ts`, `apps/client/src/services/branding.ts`, `apps/client/vite.config.ts`
+  — identité visuelle : l’API réelle est interrogée en premier (proxy `/api`), le mock sert
+  de repli ; `firstAvailableProfile` est testé par `client-restaurant-branding.test.ts`.
+- `apps/restaurant/src/store.tsx`, `apps/restaurant/src/components/Layout.tsx` — profil chargé après connexion, logo + nom dans l’en-tête.
+- `apps/admin/src/pages/Restaurants.tsx` — vignette du logo dans la liste des restaurants.
 - `apps/admin/src/components/logo-field.ts` — **nouveau** : règle d’affichage pure du champ
   logo (valeur affichée, lecture seule), sans JSX donc testable en process.
 - `apps/admin/tests/` — **nouveau** : runner in-process + `logo-field.test.ts` (4 cas) et
@@ -304,8 +336,8 @@ couvrir les contrôleurs d'authentification/administration ainsi qu'une erreur
 
 ## Checklist « état propre » (avant de rendre la main)
 
-- [x] **Build** : `pnpm check` → **GREEN, exit 0** (11 étapes, 51.1 s).
-- [x] **Tests** : suite API 39/39 ; les suites façade, domaine, validation, admin et client passent aussi dans
+- [x] **Build** : `pnpm check` → **GREEN, exit 0** (11 étapes, 52.2 s).
+- [x] **Tests** : suite API 45/45 ; les suites façade, domaine, validation, admin et client passent aussi dans
   `pnpm check` ; les schémas Zod ont leurs tests dédiés.
 - [x] **Progression** : ce fichier est à jour, section 4 remplie.
 - [x] **Artefacts** : pas de `dist/`, pas de `.check/` commité (gitignore), pas de fichier temporaire.

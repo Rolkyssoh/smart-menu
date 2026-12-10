@@ -20,6 +20,7 @@ import type {
   PaymentScope,
   PlaceOrderPayload,
   Restaurant,
+  RestaurantProfile,
   Session,
   StatsSummary,
   Subscription,
@@ -40,6 +41,8 @@ export { handlers, startMockWorker } from './msw';
  */
 export interface ApiClient {
   // ---- côté client ----
+  /** Profil public (nom, logo) : en-tête des interfaces client et terminal. */
+  getRestaurantProfile(restaurantId: string): Promise<RestaurantProfile>;
   getMenu(restaurantId: string): Promise<Menu>;
   /** Sans `tableId`, la session n'est rattachée à aucune table (QR unique du restaurant). */
   createSession(restaurantId: string, tableId?: string): Promise<Session>;

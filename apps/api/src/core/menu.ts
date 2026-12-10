@@ -1,7 +1,7 @@
 /**
  * Menu — lecture du catalogue du restaurant et disponibilité des plats.
  */
-import type { Menu, Restaurant, Table } from '@resto-qr/types';
+import type { Menu, Restaurant, RestaurantProfile, Table } from '@resto-qr/types';
 import { notFound } from './errors.ts';
 import type { Store } from './store.ts';
 
@@ -13,6 +13,21 @@ export async function requireRestaurant(store: Store, restaurantId: string): Pro
   const restaurant = await store.getRestaurant(restaurantId);
   if (!restaurant) throw notFound(`Restaurant inconnu : ${restaurantId}`);
   return restaurant;
+}
+
+/** Profil public (nom, logo) : en-tête des interfaces client et terminal. */
+export async function getProfile(
+  store: Store,
+  restaurantId: string
+): Promise<RestaurantProfile> {
+  const restaurant = await requireRestaurant(store, restaurantId);
+  return {
+    id: restaurant.id,
+    name: restaurant.name,
+    slug: restaurant.slug,
+    currency: restaurant.currency,
+    logoUrl: restaurant.logoUrl,
+  };
 }
 
 export async function getMenu(store: Store, restaurantId: string): Promise<Menu> {

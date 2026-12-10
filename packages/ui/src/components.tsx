@@ -162,6 +162,37 @@ export function Card({ children, className }: { children: ReactNode; className?:
 // Spinner
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// RestaurantLogo
+// ---------------------------------------------------------------------------
+
+/**
+ * Emblème d'un restaurant : le logo enregistré s'il existe, sinon le repli fourni par
+ * l'app (emblème de démonstration). Une URL cassée retombe aussi sur le repli.
+ */
+export function RestaurantLogo({
+  src,
+  alt,
+  className,
+  fallback,
+}: {
+  src?: string;
+  alt: string;
+  className?: string;
+  fallback: ReactNode;
+}) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  if (!src || failedSrc === src) return <>{fallback}</>;
+  return (
+    <img
+      src={src}
+      alt={alt}
+      className={className}
+      onError={() => setFailedSrc(src)}
+    />
+  );
+}
+
 export function Spinner({ className }: { className?: string }) {
   return (
     <span

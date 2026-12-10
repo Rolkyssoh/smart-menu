@@ -14,7 +14,9 @@
 import type {
   Alert,
   Category,
+  Device,
   Dish,
+  Favorite,
   Menu,
   Order,
   PaymentRequest,
@@ -87,6 +89,16 @@ export interface Store {
   markAlertHandled(alertId: string): Promise<void>;
 
   createPaymentRequest(request: PaymentRequest): Promise<PaymentRequest>;
+
+  /** Appareil anonyme (idempotent : le même identifiant met à jour `lastSeenAt`). */
+  saveDevice(device: Device): Promise<Device>;
+  findDevice(deviceId: string): Promise<Device | undefined>;
+  listFavorites(deviceId: string): Promise<Favorite[]>;
+  /** Ajoute un favori (idempotent par `deviceId` + `dishId`). */
+  addFavorite(favorite: Favorite): Promise<Favorite>;
+  removeFavorite(deviceId: string, dishId: string): Promise<void>;
+  /** Historique des commandes passées depuis un appareil (plus récentes d'abord). */
+  listOrdersByDevice(deviceId: string): Promise<Order[]>;
 }
 
 export interface RestaurantUpdate extends Partial<Omit<Restaurant, 'logoUrl' | 'address'>> {
@@ -148,6 +160,8 @@ export class MemoryStore implements Store {
   readonly users: StoredUser[] = [];
   readonly authSessions: StoredAuthSession[] = [];
   readonly subscriptions: Subscription[] = [];
+  readonly devices: Device[] = [];
+  readonly favorites: Favorite[] = [];
 
   private orderSeq = 1;
 
@@ -362,6 +376,46 @@ export class MemoryStore implements Store {
 
   async findAlert(alertId: string): Promise<Alert | undefined> {
     return this.alerts.find((alert) => alert.id === alertId);
+  }
+
+  async saveDevice(device: Device): Promise<Device> {
+    const index = this.devices.findIndex((candidate) => candidate.id === device.id);
+    if (index >= 0) {
+      this.devices[index] = { ...this.devices[index], ...device };
+      return this.devices[index];
+    }
+    this.devices.push(device);
+    return device;
+  }
+
+  async findDevice(deviceId: string): Promise<Device | undefined> {
+    return this.devices.find((candidate) => candidate.id === deviceId);
+  }
+
+  async listFavorites(deviceId: string): Promise<Favorite[]> {
+    return this.favorites.filter((favorite) => favorite.deviceId === deviceId);
+  }
+
+  async addFavorite(favorite: Favorite): Promise<Favorite> {
+    const existing = this.favorites.find(
+      (candidate) => candidate.deviceId === favorite.deviceId && candidate.dishId === favorite.dishId
+    );
+    if (existing) return existing;
+    this.favorites.push(favorite);
+    return favorite;
+  }
+
+  async removeFavorite(deviceId: string, dishId: string): Promise<void> {
+    const index = this.favorites.findIndex(
+      (candidate) => candidate.deviceId === deviceId && candidate.dishId === dishId
+    );
+    if (index >= 0) this.favorites.splice(index, 1);
+  }
+
+  async listOrdersByDevice(deviceId: string): Promise<Order[]> {
+    return this.orders
+      .filter((order) => order.deviceId === deviceId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
 
   async markAlertHandled(alertId: string): Promise<void> {

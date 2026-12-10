@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@resto-qr/api-client": "workspace:*",
+    "@resto-qr/config": "workspace:*",
     "@resto-qr/i18n": "workspace:*",
     "@resto-qr/types": "workspace:*",
     "@resto-qr/ui": "workspace:*",

@@ -16,6 +16,7 @@ import {
 } from './api-core.provider.ts';
 import { ApiExceptionFilter } from './api-exception.filter.ts';
 import { AuthGuard, RolesGuard } from './auth.ts';
+import { DevicesController } from './devices.controller.ts';
 import { MenuController } from './menu.controller.ts';
 import { OrdersController } from './orders.controller.ts';
 import { SessionsController } from './sessions.controller.ts';
@@ -31,6 +32,7 @@ import { UsersController } from './users.controller.ts';
     SessionsController,
     OrdersController,
     AlertsController,
+    DevicesController,
     StatsController,
   ],
   providers: [

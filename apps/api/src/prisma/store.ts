@@ -18,7 +18,9 @@ import { Prisma, PrismaClient } from '@prisma/client';
 import type {
   Alert,
   Category,
+  Device,
   Dish,
+  Favorite,
   Ingredient,
   LocalizedText,
   Order,
@@ -235,6 +237,21 @@ const toPaymentRequest = (
   mode: row.mode,
   scope: row.scope,
   status: row.status,
+  createdAt: row.createdAt.toISOString(),
+});
+
+const toDevice = (row: Prisma.DeviceGetPayload<Record<string, never>>): Device => ({
+  id: row.id,
+  type: row.type,
+  platform: row.platform ?? undefined,
+  userId: row.userId ?? undefined,
+  createdAt: row.createdAt.toISOString(),
+  lastSeenAt: row.lastSeenAt.toISOString(),
+});
+
+const toFavorite = (row: Prisma.FavoriteGetPayload<Record<string, never>>): Favorite => ({
+  deviceId: row.deviceId,
+  dishId: row.dishId,
   createdAt: row.createdAt.toISOString(),
 });
 
@@ -705,6 +722,65 @@ export class PrismaStore implements Store {
 
   async markAlertHandled(alertId: string): Promise<void> {
     await this.prisma.alert.updateMany({ where: { id: alertId }, data: { handled: true } });
+  }
+
+  async saveDevice(device: Device): Promise<Device> {
+    const row = await this.prisma.device.upsert({
+      where: { id: device.id },
+      create: {
+        id: device.id,
+        type: device.type,
+        platform: device.platform ?? null,
+        userId: device.userId ?? null,
+        createdAt: new Date(device.createdAt),
+        lastSeenAt: new Date(device.lastSeenAt),
+      },
+      update: {
+        type: device.type,
+        platform: device.platform ?? null,
+        lastSeenAt: new Date(device.lastSeenAt),
+      },
+    });
+    return toDevice(row);
+  }
+
+  async findDevice(deviceId: string): Promise<Device | undefined> {
+    const row = await this.prisma.device.findUnique({ where: { id: deviceId } });
+    return row ? toDevice(row) : undefined;
+  }
+
+  async listFavorites(deviceId: string): Promise<Favorite[]> {
+    const rows = await this.prisma.favorite.findMany({
+      where: { deviceId },
+      orderBy: { createdAt: 'asc' },
+    });
+    return rows.map(toFavorite);
+  }
+
+  async addFavorite(favorite: Favorite): Promise<Favorite> {
+    const row = await this.prisma.favorite.upsert({
+      where: { deviceId_dishId: { deviceId: favorite.deviceId, dishId: favorite.dishId } },
+      create: {
+        deviceId: favorite.deviceId,
+        dishId: favorite.dishId,
+        createdAt: new Date(favorite.createdAt),
+      },
+      update: {},
+    });
+    return toFavorite(row);
+  }
+
+  async removeFavorite(deviceId: string, dishId: string): Promise<void> {
+    await this.prisma.favorite.deleteMany({ where: { deviceId, dishId } });
+  }
+
+  async listOrdersByDevice(deviceId: string): Promise<Order[]> {
+    const rows = await this.prisma.order.findMany({
+      where: { deviceId },
+      include: ORDER_INCLUDE,
+      orderBy: { createdAt: 'desc' },
+    });
+    return rows.map(toOrder);
   }
 
   async createPaymentRequest(request: PaymentRequest): Promise<PaymentRequest> {

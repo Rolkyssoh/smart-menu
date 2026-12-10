@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from '@resto-qr/i18n';
+import { RestaurantLogo } from '@resto-qr/ui';
 import { useApp } from '../store';
 import {
   ArrowLeftIcon,
@@ -25,10 +26,16 @@ export function TablePill({ number }: { number: number | null }) {
 
 /** En-tête de l'écran menu : emblème + nom de la marque + pastille table. */
 export function TopBar({ tableNumber }: { tableNumber: number | null }) {
+  const { restaurantProfile } = useApp();
   return (
     <header className="flex items-center justify-between px-4 pt-3">
       <div className="flex items-center gap-2.5">
-        <LogoMark className="h-9 w-12 shrink-0" />
+        <RestaurantLogo
+          src={restaurantProfile?.logoUrl}
+          alt={restaurantProfile?.name ?? ''}
+          className="h-9 w-12 shrink-0 rounded object-contain"
+          fallback={<LogoMark className="h-9 w-12 shrink-0" />}
+        />
         <div>
           <p className="text-[16px] font-bold leading-tight text-ink">Le Palais Délices</p>
           <p className="text-[0.6rem] font-semibold leading-tight text-forest">

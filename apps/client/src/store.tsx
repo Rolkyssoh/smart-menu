@@ -8,8 +8,18 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import type { AlertType, Bill, BillScope, Guest, Order, PaymentRequest, Session } from '@resto-qr/types';
-import { api, RESTAURANT_ID, TABLE_ID } from './api';
+import type {
+  AlertType,
+  Bill,
+  BillScope,
+  Guest,
+  Order,
+  PaymentRequest,
+  RestaurantProfile,
+  Session,
+} from '@resto-qr/types';
+import { api, brandingApi, RESTAURANT_ID, TABLE_ID } from './api';
+import { firstAvailableProfile } from './services/branding';
 import { getOrCreateDeviceId, resolveDeviceIdentity } from './services/device';
 import { alertTarget } from './services/alerts';
 import { canRequestBill } from './services/bill';
@@ -36,6 +46,8 @@ export {
 } from './services/pricing';
 
 interface AppState {
+  /** Profil public du restaurant (nom, logo) affiché dans l'en-tête. */
+  restaurantProfile: RestaurantProfile | null;
   session: Session | null;
   tableNumber: number | null;
   deviceId: string | null;
@@ -104,7 +116,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [deviceId, setDeviceId] = useState<string | null>(null);
   const [isReturningDevice, setIsReturningDevice] = useState(false);
   const [activeGuestId, setActiveGuestId] = useState<string | null>(null);
+  const [restaurantProfile, setRestaurantProfile] = useState<RestaurantProfile | null>(null);
   const sessionStarted = useRef(false);
+
+  // Identité visuelle du restaurant (logo enregistré par l'admin) : l'API réelle est
+  // interrogée en premier, le mock sert de repli. Un échec total laisse l'emblème.
+  useEffect(() => {
+    let active = true;
+    void firstAvailableProfile([
+      () => brandingApi.getRestaurantProfile(RESTAURANT_ID),
+      () => api.getRestaurantProfile(RESTAURANT_ID),
+    ]).then((profile) => {
+      if (active) setRestaurantProfile(profile);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const startSession = useCallback(async () => {
     const s = await api.createSession(RESTAURANT_ID, TABLE_ID);
@@ -354,6 +382,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<AppState>(
     () => ({
+      restaurantProfile,
       session,
       tableNumber: session?.tableNumber ?? null,
       guests: session?.guests ?? [],
@@ -388,6 +417,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       toggleFavorite,
     }),
     [
+      restaurantProfile,
       session,
       activeGuestId,
       selectGuest,

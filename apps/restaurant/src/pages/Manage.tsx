@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from '@resto-qr/i18n';
+import { restaurantAccessUrl } from '@resto-qr/config';
 import { PasswordInput, Spinner } from '@resto-qr/ui';
 import type { Dish, Table as TableType, User } from '@resto-qr/types';
 import { api } from '../api';
@@ -109,6 +110,23 @@ export function Manage() {
     <div className="px-5">
       <h1 className="text-2xl font-bold text-ink">{t('restaurant.manage')}</h1>
       {error && <p role="alert" className="mt-3 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+
+      {restaurantId && (
+        <section className="mt-4">
+          <h2 className="mb-2 text-sm font-bold text-ink">{t('restaurant.clientAccess')}</h2>
+          <div className="rounded-2xl border border-tan bg-white p-4 shadow-sm">
+            <a
+              href={restaurantAccessUrl(restaurantId)}
+              target="_blank"
+              rel="noreferrer"
+              className="break-all text-sm font-semibold text-forest underline"
+            >
+              {restaurantAccessUrl(restaurantId)}
+            </a>
+            <p className="mt-1 text-xs text-muted">{t('restaurant.clientAccessHint')}</p>
+          </div>
+        </section>
+      )}
 
       <section className="mt-4">
         <h2 className="mb-2 text-sm font-bold text-ink">{t('restaurant.menu')}</h2>

@@ -13,6 +13,8 @@ import type {
   Bill,
   BillScope,
   CreateAlertPayload,
+  Device,
+  Favorite,
   Guest,
   Menu,
   Order,
@@ -20,11 +22,14 @@ import type {
   PaymentRequest,
   PaymentScope,
   PlaceOrderPayload,
+  RegisterDevicePayload,
+  RestaurantProfile,
   Session,
   Table,
   UpdateOrderStatusPayload,
 } from '@resto-qr/types';
 
+import * as devicesApi from './devices.ts';
 import * as menuApi from './menu.ts';
 import * as orderingApi from './ordering.ts';
 import * as sessionsApi from './sessions.ts';
@@ -41,6 +46,7 @@ export {
 /** Sous-ensemble du contrat `ApiClient` servi par ce cœur (le reste vient après). */
 export interface ApiCore {
   // --- menu & salle ---
+  getRestaurantProfile(restaurantId: string): Promise<RestaurantProfile>;
   getMenu(restaurantId: string): Promise<Menu>;
   setDishAvailability(restaurantId: string, dishId: string, available: boolean): Promise<void>;
   listTables(restaurantId: string): Promise<Table[]>;
@@ -76,6 +82,14 @@ export interface ApiCore {
     guestId?: string
   ): Promise<PaymentRequest>;
 
+  // --- appareils, favoris & historique ---
+  registerDevice(payload: RegisterDevicePayload): Promise<Device>;
+  getDevice(deviceId: string): Promise<Device | undefined>;
+  listFavorites(deviceId: string): Promise<Favorite[]>;
+  addFavorite(deviceId: string, dishId: string): Promise<Favorite>;
+  removeFavorite(deviceId: string, dishId: string): Promise<void>;
+  listOrdersByDevice(deviceId: string): Promise<Order[]>;
+
   // --- alertes ---
   createAlert(payload: CreateAlertPayload): Promise<Alert>;
   listAlerts(restaurantId: string): Promise<Alert[]>;
@@ -85,6 +99,7 @@ export interface ApiCore {
 /** Branche le cœur métier sur un store : mémoire (tests/dev) ou Prisma (production). */
 export function createApiCore(store: Store): ApiCore {
   return {
+    getRestaurantProfile: (restaurantId) => menuApi.getProfile(store, restaurantId),
     getMenu: (restaurantId) => menuApi.getMenu(store, restaurantId),
     setDishAvailability: (restaurantId, dishId, available) =>
       menuApi.setDishAvailability(store, restaurantId, dishId, available),
@@ -113,6 +128,13 @@ export function createApiCore(store: Store): ApiCore {
     getBill: (sessionId, scope, guestId) => orderingApi.getBill(store, sessionId, scope, guestId),
     requestPayment: (orderId, scope, mode, guestId) =>
       orderingApi.requestPayment(store, orderId, scope, mode, guestId),
+
+    registerDevice: (payload) => devicesApi.registerDevice(store, payload),
+    getDevice: (deviceId) => devicesApi.getDevice(store, deviceId),
+    listFavorites: (deviceId) => devicesApi.listFavorites(store, deviceId),
+    addFavorite: (deviceId, dishId) => devicesApi.addFavorite(store, deviceId, dishId),
+    removeFavorite: (deviceId, dishId) => devicesApi.removeFavorite(store, deviceId, dishId),
+    listOrdersByDevice: (deviceId) => devicesApi.listOrdersByDevice(store, deviceId),
 
     createAlert: (payload) => orderingApi.createAlert(store, payload),
     listAlerts: (restaurantId) => orderingApi.listAlerts(store, restaurantId),

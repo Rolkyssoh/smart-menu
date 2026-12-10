@@ -13,6 +13,9 @@ const api = getMockApiClient();
 
 export const handlers = [
   // ---- client ----
+  http.get('/api/restaurants/:restaurantId', async ({ params }) =>
+    HttpResponse.json(await api.getRestaurantProfile(String(params.restaurantId)))
+  ),
   http.get('/api/restaurants/:restaurantId/menu', async ({ params }) =>
     HttpResponse.json(await api.getMenu(String(params.restaurantId)))
   ),

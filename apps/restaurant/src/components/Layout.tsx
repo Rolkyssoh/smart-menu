@@ -1,5 +1,6 @@
 import { NavLink } from 'react-router-dom';
 import { useTranslation } from '@resto-qr/i18n';
+import { RestaurantLogo } from '@resto-qr/ui';
 import { useAuth, type StaffRole } from '../store';
 import {
   BellIcon,
@@ -27,13 +28,20 @@ export function TablePill({ number }: { number: number | null }) {
 /** En-tête du terminal : emblème + nom du restaurant + rôle + déconnexion. */
 export function RestaurantHeader({ role }: { role: StaffRole }) {
   const { t } = useTranslation();
-  const { logout } = useAuth();
+  const { logout, profile } = useAuth();
   return (
     <header className="flex items-center justify-between px-5 pt-4">
       <div className="flex items-center gap-2.5">
-        <LogoMark className="h-9 w-12 shrink-0" />
+        <RestaurantLogo
+          src={profile?.logoUrl}
+          alt={profile?.name ?? ''}
+          className="h-9 w-12 shrink-0 rounded object-contain"
+          fallback={<LogoMark className="h-9 w-12 shrink-0" />}
+        />
         <div>
-          <p className="text-[15px] font-bold leading-tight text-ink">Dar Zitoun</p>
+          <p className="text-[15px] font-bold leading-tight text-ink">
+            {profile?.name ?? 'Dar Zitoun'}
+          </p>
           <p className="text-[0.65rem] font-semibold leading-tight text-forest">
             {t(`roles.${role}`)}
           </p>

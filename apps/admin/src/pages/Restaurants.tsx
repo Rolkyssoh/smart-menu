@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from '@resto-qr/i18n';
-import { Badge, Card, PasswordInput, Spinner } from '@resto-qr/ui';
+import { restaurantAccessUrl } from '@resto-qr/config';
+import { Badge, Card, PasswordInput, RestaurantLogo, Spinner } from '@resto-qr/ui';
 import type { CreateRestaurantPayload, Currency, Restaurant, UpdateRestaurantPayload, User } from '@resto-qr/types';
 import { api } from '../api';
 import { AddressAutocomplete } from '../components/AddressAutocomplete';
@@ -352,11 +353,33 @@ export function Restaurants() {
         {restaurants.map((restaurant) => (
           <li key={restaurant.id}>
             <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
-              <div>
-                <p className="font-semibold">{restaurant.name}</p>
-                <p className="text-sm text-slate-500">
-                  {restaurant.slug} · {restaurant.currency}
-                </p>
+              <div className="flex items-center gap-3">
+                <RestaurantLogo
+                  src={restaurant.logoUrl}
+                  alt={restaurant.name}
+                  className="h-10 w-10 shrink-0 rounded-lg border border-slate-200 bg-white object-contain p-0.5"
+                  fallback={
+                    <div
+                      aria-hidden="true"
+                      className="h-10 w-10 shrink-0 rounded-lg border border-dashed border-slate-300"
+                    />
+                  }
+                />
+                <div>
+                  <p className="font-semibold">{restaurant.name}</p>
+                  <p className="text-sm text-slate-500">
+                    <a
+                      href={restaurantAccessUrl(restaurant.id)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="break-all text-forest underline"
+                    >
+                      {restaurantAccessUrl(restaurant.id)}
+                    </a>
+                    {' · '}
+                    {restaurant.currency}
+                  </p>
+                </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <Badge tone={restaurant.archivedAt ? 'neutral' : 'success'}>

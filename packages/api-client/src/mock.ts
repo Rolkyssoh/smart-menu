@@ -25,6 +25,7 @@ import type {
   PlaceOrderPayload,
   RegisterDevicePayload,
   Restaurant,
+  RestaurantProfile,
   Session,
   StatsSummary,
   Subscription,
@@ -473,6 +474,18 @@ class MockApiClient implements ApiClient {
     );
     if (!found) throw new Error(`Restaurant inconnu : ${restaurantId}`);
     return found;
+  }
+
+  async getRestaurantProfile(restaurantId: string): Promise<RestaurantProfile> {
+    await delay();
+    const found = this.getRestaurantOrThrow(restaurantId);
+    return {
+      id: found.id,
+      name: found.name,
+      slug: found.slug,
+      currency: found.currency,
+      logoUrl: found.logoUrl,
+    };
   }
 
   async getMenu(restaurantId: string): Promise<Menu> {

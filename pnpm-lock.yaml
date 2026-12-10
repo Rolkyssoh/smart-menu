@@ -38,6 +38,9 @@ importers:
       '@resto-qr/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client
+      '@resto-qr/config':
+        specifier: workspace:*
+        version: link:../../packages/config
       '@resto-qr/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
