@@ -28,9 +28,11 @@
     "@resto-qr/domain": "workspace:*",
     "@resto-qr/types": "workspace:*",
     "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.1"
+    "rxjs": "^7.8.1",
+    "ws": "^8.18.0"
   },
   "devDependencies": {
+    "@types/ws": "^8.5.13",
     "prisma": "^6.2.0"
   }
 }

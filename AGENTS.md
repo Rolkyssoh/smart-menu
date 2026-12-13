@@ -1,10 +1,10 @@
 # resto-qr — guide agent
 
 Application de commande par QR code pour restaurants (cahier des charges v1.1).
-Monorepo **Nx + pnpm**, React 19 + TypeScript + Vite. Le front tourne sur une façade
-typée : le client utilise le mock in-memory (et MSW), les apps admin/restaurant le HTTP. Les
-**règles métier partagées** vivent dans `packages/domain`; les schémas Zod des formulaires
-dans `packages/validation`. Le **serveur** (`apps/api`)
+Monorepo **Nx + pnpm**, React 19 + TypeScript + Vite. Les 3 apps frontend passent par
+l'API HTTP ; le mock in-memory (et MSW) reste disponible pour les tests unitaires et les
+démos sans serveur. Les **règles métier partagées** vivent dans `packages/domain`; les
+schémas Zod des formulaires dans `packages/validation`. Le **serveur** (`apps/api`)
 implémente le cœur métier par-dessus ces règles et expose une couche HTTP Nest
 (compilée et exécutable).
 
@@ -17,6 +17,8 @@ implémente le cœur métier par-dessus ces règles et expose une couche HTTP Ne
 | `apps/admin` | super admin plateforme : restaurants, abonnements |
 | `apps/api/src/core` | **cœur du serveur** (menu, sessions, commandes, addition, alertes, auth, stats) — testé in-process |
 | `apps/api/src/http` | **couche HTTP Nest** (auth, RBAC, CRUD restaurants/comptes + routes métier) — compilée par `tsc`, lancée par `pnpm dev:api` |
+| `apps/api/src/http/realtime.ts` | **canal temps réel** : WebSocket brut sur `/ws` (`?token=` personnel, `?session=` client QR), filtrage dans `realtime-access.ts` |
+| `apps/api/src/http/logo-storage.ts` | stockage des logos : fichier content-addressed + URL courte `/api/uploads/logos/…` |
 | `apps/api/prisma/schema.prisma` | **schéma Prisma** (19 tables, 13 enums) — miroir de `packages/types` |
 | `apps/api/src/prisma/store.ts` | implémentation **Prisma** du port `Store` — utilisée par l'API PostgreSQL |
 | `docker-compose.yml` | PostgreSQL local (dev) — `docker compose up -d` |
@@ -137,6 +139,21 @@ Codes de sortie de `pnpm check` :
   Interdits dans le code exécuté par les tests : paramètres-propriétés
   (`constructor(readonly x: number)`), `enum`, `namespace`, décorateurs. Aussi :
   les imports internes d'un module exécuté par Node doivent porter l'extension `.ts`.
+- **Temps réel = WebSocket brut, pas socket.io.** Deux credentials :
+  `/ws?token=<jeton>` (personnel, vérifié par `AuthCore`) et `/ws?session=<id>` (client
+  QR **anonyme** — sa session de table fait office de credential). Tout passe en query :
+  un WebSocket n'accepte pas d'en-tête `Authorization`. Le filtrage (restaurant pour le
+  personnel, session pour l'invité, jamais d'alerte pour un invité) vit dans
+  `realtime-access.ts`, règle pure et testée. Les apps Vite qui consomment le canal
+  doivent proxifier `/ws` avec `ws: true`.
+- **Logo : recompressé, puis stocké en fichier — jamais en base.** Le formulaire recompresse
+  (512 px, WebP q=0.85, SVG intact) ; le contrôleur admin convertit la data URL en fichier
+  content-addressed (`apps/api/src/http/logo-storage.ts`) et n'enregistre qu'une URL courte
+  `/api/uploads/logos/<hash>.<ext>`, servie en statique par l'API (donc derrière le proxy
+  `/api`). Garde-fous serveur : `413 logo_too_large` au-delà de `LOGO_DATA_URL_MAX_LENGTH`
+  (200 000 car. ≈ 150 Ko) et `400 logo_invalid` pour un type non supporté. Le répertoire
+  est surchargeable par `UPLOADS_DIR` (les tests l'utilisent pour ne pas écrire dans le
+  dépôt).
 - **Prisma** : ses moteurs se téléchargent au `postinstall`, donc `prisma` et
   `@prisma/engines` doivent rester dans `allowBuilds` / `onlyBuiltDependencies`
   (`pnpm-workspace.yaml`). `prisma generate` et `prisma migrate diff` lancent un process
@@ -145,6 +162,12 @@ Codes de sortie de `pnpm check` :
 - `DATABASE_URL` vit dans `apps/api/.env` (non commité, cf. `.env.example`) ; `PORT` y est
   aussi lu (défaut 4200). Le serveur charge ce fichier au démarrage, une variable déjà
   définie dans l'environnement garde la priorité.
+- `USE_MEMORY_STORE=1` force le store de démonstration (aucune base). C'est ce que fait le
+  test de fumée HTTP. Ne pas utiliser `DATABASE_URL=` vide : Prisma Client recharge
+  `apps/api/.env` au chargement et réinjecte la variable.
+- `apps/api/tests/http.test.ts` démarre l'application Nest **compilée** (`dist/api`) :
+  `pnpm check` construit l'API **avant** les tests serveur. Un `pnpm test:api` isolé
+  suppose donc que le build existe (`pnpm --filter @resto-qr/api run build`).
 - **L'API se compile avec `tsc`**, pas avec un bundler : Nest a besoin des métadonnées de
   décorateurs (`emitDecoratorMetadata`), qu'esbuild ne produit pas. `pnpm --filter
   @resto-qr/api run build` écrit dans `dist/api/` (racine, gitignoré) ; l'entrée est

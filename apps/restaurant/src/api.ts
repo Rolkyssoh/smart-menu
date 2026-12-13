@@ -1,4 +1,5 @@
 import { createApiClient, createRealtimeClient } from '@resto-qr/api-client';
 
 export const api = createApiClient('http');
-export const realtime = createRealtimeClient('mock');
+/** Temps réel : canal WebSocket du serveur (`/ws`, proxifié par Vite en dev). */
+export const realtime = createRealtimeClient('http');

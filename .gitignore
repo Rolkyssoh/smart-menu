@@ -11,3 +11,6 @@ coverage/
 # Secrets locaux (Prisma DATABASE_URL…) : ne jamais commiter, voir apps/api/.env.example
 .env
 .env.local
+
+# Fichiers envoyés au serveur (logos stockés localement en dev)
+apps/api/uploads/

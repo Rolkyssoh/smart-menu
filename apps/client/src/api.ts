@@ -1,13 +1,21 @@
 import { createApiClient, createRealtimeClient } from '@resto-qr/api-client';
 import { demoRestaurantId, demoTableId } from '@resto-qr/config';
 import { parseQrTarget } from './services/qr';
+import { getRealtimeSession } from './services/realtime-session';
 
-export const api = createApiClient('mock');
-export const realtime = createRealtimeClient('mock');
+/**
+ * Parcours de commande : **API réelle** (`/api`, proxifié vers le serveur Nest en
+ * développement — voir `vite.config.ts`). Le mock in-memory reste utilisé par les
+ * tests unitaires, qui instancient la façade directement.
+ */
+export const api = createApiClient('http');
 
-// Identité visuelle : le logo enregistré par l'admin vit dans l'API réelle, alors que
-// le parcours de commande tourne encore sur le mock (voir services/branding.ts).
-export const brandingApi = createApiClient('http');
+/**
+ * Temps réel : canal WebSocket du serveur (`/ws`, proxifié par Vite en dev).
+ * Le client QR est anonyme : sa **session de table** sert de credential (fournie par
+ * le store au moment de sa création, relue à chaque (re)connexion).
+ */
+export const realtime = createRealtimeClient('http', getRealtimeSession);
 
 // Le QR code encode le restaurant (et la table si la gestion de table est active).
 // Sans QR (démo), on retombe sur les identifiants de démonstration ; un QR sans

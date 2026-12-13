@@ -28,12 +28,40 @@ import type {
   UpdateStaffUserPayload,
   User,
 } from '@resto-qr/types';
-import type { ApiClient, RealtimeClient, RealtimeEvent } from './index';
+import type { ApiClient, RealtimeClient, RealtimeEvent, RealtimeSessionIdProvider } from './index';
 
 const BASE_URL = '/api';
 const ACCESS_TOKEN_KEY = 'resto-qr.access-token';
-// URL du canal temps réel (à configurer selon l'environnement de déploiement).
-const WS_URL = 'ws://localhost:8080';
+/** Délai avant reconnexion automatique du canal temps réel. */
+const REALTIME_RETRY_MS = 2000;
+
+/**
+ * URL du canal temps réel : **même origine** que l'application (`/ws`), proxifié vers
+ * le serveur Nest en développement (voir `server.proxy` des apps Vite).
+ *
+ * Deux credentials possibles, selon qui se connecte :
+ *  - jeton de session (personnel) — depuis le stockage local ;
+ *  - `sessionId` (client QR anonyme) — fourni par l'appelant.
+ *
+ * Les navigateurs n'autorisent pas d'en-tête `Authorization` sur une poignée de main
+ * WebSocket : tout passe en paramètres de requête.
+ */
+function realtimeUrl(sessionId?: string | null): string {
+  if (typeof window === 'undefined') return 'ws://localhost:4200/ws';
+
+  const url = new URL('/ws', window.location.href);
+  url.protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+
+  try {
+    const token = window.localStorage.getItem(ACCESS_TOKEN_KEY);
+    if (token) url.searchParams.set('token', token);
+  } catch {
+    /* stockage indisponible (navigation privée) : le serveur refusera, le client réessaiera */
+  }
+  if (sessionId) url.searchParams.set('session', sessionId);
+
+  return url.toString();
+}
 
 /**
  * Implémentation HTTP réelle du contrat. Les apps appellent la même façade
@@ -288,31 +316,67 @@ export class HttpApiClient implements ApiClient {
   }
 }
 
-/** Canal temps réel réel (WebSocket). À brancher sur le back-end. */
+/**
+ * Canal temps réel (WebSocket) : reçoit les `RealtimeEvent` du serveur.
+ *
+ * Reconnexion automatique tant qu'il reste des abonnés — le serveur peut redémarrer
+ * ou le réseau mobile se couper. `disconnect()` (ou le dernier désabonnement) arrête.
+ */
 export class WebSocketRealtimeClient implements RealtimeClient {
   private ws: WebSocket | null = null;
   private listeners = new Set<(event: RealtimeEvent) => void>();
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private stopped = false;
+  private readonly getSessionId: RealtimeSessionIdProvider;
 
-  private ensureConnected() {
-    if (this.ws) return;
-    this.ws = new WebSocket(WS_URL);
-    this.ws.onmessage = (msg) => {
+  /**
+   * @param getSessionId credential du client QR anonyme (session de table). Relue à
+   * chaque connexion : la session peut être créée après le premier abonnement.
+   */
+  constructor(getSessionId: RealtimeSessionIdProvider = () => null) {
+    this.getSessionId = getSessionId;
+  }
+
+  private connect(): void {
+    if (this.ws || this.stopped) return;
+
+    const socket = new WebSocket(realtimeUrl(this.getSessionId()));
+    this.ws = socket;
+
+    socket.onmessage = (message) => {
       try {
-        const event = JSON.parse(msg.data as string) as RealtimeEvent;
-        this.listeners.forEach((l) => l(event));
+        const event = JSON.parse(message.data as string) as RealtimeEvent;
+        this.listeners.forEach((listener) => listener(event));
       } catch {
         /* ignore les messages non-JSON */
       }
+    };
+
+    socket.onclose = () => {
+      this.ws = null;
+      if (this.stopped || this.listeners.size === 0) return;
+      this.retryTimer = setTimeout(() => {
+        this.retryTimer = null;
+        this.connect();
+      }, REALTIME_RETRY_MS);
     };
   }
 
   subscribe(listener: (event: RealtimeEvent) => void): () => void {
     this.listeners.add(listener);
-    this.ensureConnected();
-    return () => this.listeners.delete(listener);
+    this.stopped = false;
+    this.connect();
+
+    return () => {
+      this.listeners.delete(listener);
+      if (this.listeners.size === 0) this.disconnect();
+    };
   }
 
-  disconnect() {
+  disconnect(): void {
+    this.stopped = true;
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
     this.ws?.close();
     this.ws = null;
   }

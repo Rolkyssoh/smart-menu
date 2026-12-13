@@ -12,6 +12,7 @@ import type {
   User,
 } from '@resto-qr/types';
 import { badRequest, conflict, forbidden, notFound, unauthorized } from './errors.ts';
+import { assertLogoPayload } from './logo.ts';
 import { newId } from './ids.ts';
 import {
   StoreConflictError,
@@ -205,6 +206,9 @@ export class AuthCore {
       throw conflict('Ce slug est déjà utilisé');
     }
 
+    // Le client recompresse le logo ; le serveur refuse tout de même un envoi brut.
+    assertLogoPayload(payload.logoUrl);
+
     const restaurant: Restaurant = {
       id: newId('restaurant'),
       name: payload.name.trim(),
@@ -267,6 +271,8 @@ export class AuthCore {
     ) {
       throw conflict('Ce slug est déjà utilisé');
     }
+    if (typeof payload.logoUrl === 'string') assertLogoPayload(payload.logoUrl);
+
     const updates: RestaurantUpdate = {
       ...payload,
       name: payload.name?.trim(),

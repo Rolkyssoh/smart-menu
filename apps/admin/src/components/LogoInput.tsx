@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { useTranslation } from '@resto-qr/i18n';
-import { LOGO_FILE_MAX_BYTES } from '@resto-qr/validation';
+import { LOGO_DATA_URL_MAX_LENGTH, LOGO_FILE_MAX_BYTES } from '@resto-qr/validation';
+import { compressImageFile, formatBytes } from '../services/image-resize';
 import { logoFieldState } from './logo-field';
 
 interface LogoInputProps {
@@ -15,19 +16,28 @@ export function LogoInput({ id, value, onChange, inputClassName }: LogoInputProp
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [fileError, setFileError] = useState('');
   const [fileName, setFileName] = useState('');
+  const [fileWeight, setFileWeight] = useState('');
   const [previewFailed, setPreviewFailed] = useState(false);
   const field = logoFieldState(value, fileName, t('admin.logoFileLoaded'));
   const loadedFromFile = field.loadedFromFile;
 
   useEffect(() => {
     setPreviewFailed(false);
-    if (!value.startsWith('data:')) setFileName('');
+    if (!value.startsWith('data:')) {
+      setFileName('');
+      setFileWeight('');
+    }
   }, [value]);
 
-  const selectFile = (event: ChangeEvent<HTMLInputElement>) => {
+  /**
+   * Le fichier est **recompressé avant l'envoi** (`image-resize.ts`) : un logo affiché
+   * à 80 px n'a pas besoin de peser 2 Mo. L'aperçu affiche le poids réel obtenu.
+   */
+  const selectFile = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
+
     if (!file.type.startsWith('image/')) {
       setFileError(t('admin.logoFileInvalid'));
       return;
@@ -36,16 +46,25 @@ export function LogoInput({ id, value, onChange, inputClassName }: LogoInputProp
       setFileError(t('admin.logoFileTooLarge'));
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setFileError('');
-        setFileName(file.name);
-        onChange(reader.result);
+
+    try {
+      const logo = await compressImageFile(file);
+      if (logo.dataUrl.length > LOGO_DATA_URL_MAX_LENGTH) {
+        setFileError(t('admin.logoFileTooLarge'));
+        return;
       }
-    };
-    reader.onerror = () => setFileError(t('admin.logoFileInvalid'));
-    reader.readAsDataURL(file);
+
+      setFileError('');
+      setFileName(file.name);
+      setFileWeight(
+        [formatBytes(logo.bytes), logo.width ? `${logo.width}×${logo.height}` : '']
+          .filter(Boolean)
+          .join(' · ')
+      );
+      onChange(logo.dataUrl);
+    } catch {
+      setFileError(t('admin.logoFileInvalid'));
+    }
   };
 
   return (
@@ -107,7 +126,10 @@ export function LogoInput({ id, value, onChange, inputClassName }: LogoInputProp
               onChange={selectFile}
             />
           </div>
-          <p className="mt-1 text-xs font-normal text-slate-500">{t('admin.logoFileHint')}</p>
+          <p className="mt-1 text-xs font-normal text-slate-500">
+            {t('admin.logoFileHint')}
+            {fileWeight ? ` · ${t('admin.logoCompressed')} ${fileWeight}` : ''}
+          </p>
           {fileError && (
             <p role="alert" className="mt-1 text-xs font-normal text-red-700">
               {fileError}

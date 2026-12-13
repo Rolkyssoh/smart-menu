@@ -53,6 +53,8 @@ base**), `db:reset` (repart de zéro), `db:validate` (valide le schéma, sans ba
 Le schéma (`apps/api/prisma/schema.prisma`) est le miroir relationnel de
 `packages/types` : 19 tables, 13 enums. Le serveur choisit son store selon
 `DATABASE_URL` : PostgreSQL (`PrismaStore`) si défini, mémoire (`MemoryStore`) sinon.
+Pour démarrer **sans base** sur les données de démonstration :
+`USE_MEMORY_STORE=1 pnpm dev:api`.
 
 ## Comptes et authentification
 
@@ -92,6 +94,13 @@ createRealtimeClient('http') // WebSocket réel
 Le mock in-memory et les handlers MSW partagent les **mêmes règles métier**
 (statuts, prix, disponibilité, alertes) : elles sont implémentées une seule fois
 dans `@resto-qr/domain`, également utilisé par le cœur serveur (`apps/api`).
+
+Le **temps réel** passe par un WebSocket brut sur `/ws` : le serveur pousse
+`order_created`, `order_updated` et `alert_created`. Deux credentials — `?token=<jeton>`
+pour le personnel (filtré par restaurant) et `?session=<id>` pour le client QR anonyme
+(filtré sur sa session de table). Le terminal restaurant et la page de suivi de commande
+s'y abonnent (`createRealtimeClient('http')`) et se rafraîchissent en direct, avec
+reconnexion automatique côté client.
 
 ## Choix techniques
 

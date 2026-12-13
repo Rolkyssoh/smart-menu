@@ -1,22 +1,20 @@
 /**
  * Identité visuelle du restaurant affichée par la PWA client.
  *
- * La PWA tourne encore sur la façade mock (parcours QR), mais le logo enregistré par
- * l'admin vit dans l'API : on interroge donc l'API en premier et on retombe sur le mock
- * quand elle n'est pas joignable, pour ne jamais bloquer l'affichage.
+ * Le logo est enregistré par l'admin et exposé par le profil public de l'API
+ * (`GET /api/restaurants/:id`). Un échec — API coupée, restaurant inconnu, QR erroné —
+ * ne doit **jamais** bloquer l'affichage : on renvoie `null` et l'en-tête retombe sur
+ * l'emblème par défaut.
  */
 import type { RestaurantProfile } from '@resto-qr/types';
 
-/** Première source qui répond ; `null` si aucune ne répond. */
-export async function firstAvailableProfile(
-  loaders: ReadonlyArray<() => Promise<RestaurantProfile>>
+/** Profil du restaurant ; `null` si le chargement échoue (repli visuel côté en-tête). */
+export async function loadRestaurantProfile(
+  load: () => Promise<RestaurantProfile>
 ): Promise<RestaurantProfile | null> {
-  for (const load of loaders) {
-    try {
-      return await load();
-    } catch {
-      // Source indisponible : on essaie la suivante.
-    }
+  try {
+    return await load();
+  } catch {
+    return null;
   }
-  return null;
 }

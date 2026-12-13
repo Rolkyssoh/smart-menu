@@ -12,10 +12,32 @@ const emailAddress = () =>
     .trim()
     .email('validation.email');
 
-/** Taille maximale du fichier logo lu dans le navigateur (512 Kio). */
-export const LOGO_FILE_MAX_BYTES = 512 * 1024;
-/** Longueur maximale d'une URL `data:` produite par la lecture base64 du fichier. */
-export const LOGO_DATA_URL_MAX_LENGTH = 720_000;
+/**
+ * Taille maximale du **fichier source** choisi dans le navigateur (10 Mio).
+ *
+ * Ce n'est pas la taille stockée : l'image est **recompressée** avant l'envoi
+ * (`apps/admin/src/services/image-resize.ts`) — un logo affiché à 40–80 px n'a aucune
+ * raison de peser 2 Mo. SVG excepté : il est vectoriel et transmis tel quel.
+ */
+export const LOGO_FILE_MAX_BYTES = 10 * 1024 * 1024;
+
+/**
+ * Côté le plus long de l'image recompressée (px). 512 couvre un affichage ≤ 128 px en
+ * écran retina, sans perte visible.
+ */
+export const LOGO_MAX_DIMENSION = 512;
+
+/** Qualité de réencodage WebP : visuellement identique à l'original à cette taille. */
+export const LOGO_QUALITY = 0.85;
+
+/**
+ * Longueur maximale d'une URL `data:` **après compression** (≈ 150 Kio binaires).
+ *
+ * ⚠️ Doit rester aligné avec `LOGO_DATA_URL_MAX_LENGTH` de
+ * `apps/api/src/core/logo.ts` (garde-fou côté serveur) : c'est la même limite vue des
+ * deux côtés. La changer impose de changer les deux.
+ */
+export const LOGO_DATA_URL_MAX_LENGTH = 200_000;
 
 const logoImageDataUrl = /^data:image\/(?:png|jpeg|webp|gif|svg\+xml);base64,[A-Za-z0-9+/=]+$/;
 

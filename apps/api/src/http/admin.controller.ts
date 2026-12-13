@@ -18,14 +18,30 @@ import type {
   User,
 } from '@resto-qr/types';
 import { AuthCore } from '../core/auth.ts';
-import { AUTH_CORE } from './api-core.provider.ts';
+import { AUTH_CORE, LOGO_STORAGE } from './api-core.provider.ts';
 import { AuthGuard, Roles, RolesGuard } from './auth.ts';
+import type { LogoStorage } from './logo-storage.ts';
 
 @Controller('api/admin')
 @UseGuards(AuthGuard, RolesGuard)
 @Roles('platform_admin')
 export class AdminController {
-  constructor(@Inject(AUTH_CORE) private readonly auth: AuthCore) {}
+  constructor(
+    @Inject(AUTH_CORE) private readonly auth: AuthCore,
+    @Inject(LOGO_STORAGE) private readonly logos: LogoStorage
+  ) {}
+
+  /**
+   * Une image envoyée en data URL (compressée par le formulaire) est écrite sur disque et
+   * remplacée par une URL courte ; une URL existante passe inchangée. La base ne stocke
+   * donc jamais de base64.
+   */
+  private async storeLogo(
+    logoUrl: string | null | undefined
+  ): Promise<string | null | undefined> {
+    if (typeof logoUrl !== 'string' || !logoUrl.startsWith('data:')) return logoUrl;
+    return this.logos.save(logoUrl);
+  }
 
   @Get('restaurants')
   listRestaurants(@Query('includeArchived') includeArchived?: string): Promise<Restaurant[]> {
@@ -38,18 +54,22 @@ export class AdminController {
   }
 
   @Post('restaurants')
-  createRestaurant(
+  async createRestaurant(
     @Body() payload: CreateRestaurantPayload
   ): Promise<{ restaurant: Restaurant; manager: User }> {
-    return this.auth.createRestaurant(payload);
+    const logoUrl = await this.storeLogo(payload.logoUrl);
+    return this.auth.createRestaurant({ ...payload, logoUrl: logoUrl ?? undefined });
   }
 
   @Patch('restaurants/:restaurantId')
-  updateRestaurant(
+  async updateRestaurant(
     @Param('restaurantId') restaurantId: string,
     @Body() payload: UpdateRestaurantPayload
   ): Promise<Restaurant> {
-    return this.auth.updateRestaurant(restaurantId, payload);
+    return this.auth.updateRestaurant(restaurantId, {
+      ...payload,
+      logoUrl: await this.storeLogo(payload.logoUrl),
+    });
   }
 
   @Post('restaurants/:restaurantId/archive')

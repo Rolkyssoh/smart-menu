@@ -3,8 +3,10 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from '@resto-qr/i18n';
 import { ArrowLeftIcon, CheckIcon, TableIcon, UtensilsIcon } from '../components/Icons';
 import { canCancelOrder, orderTimeline } from '../services/order';
+import { isOrderEvent } from '../services/order-events';
 import { hasUnavailableLines, unavailableLines } from '../services/unavailable';
 import { isAwaitingValidation, isValidationRefused, validationLabelKey } from '../services/validation';
+import { realtime } from '../api';
 import { useApp } from '../store';
 
 function timeLabel(iso?: string): string {
@@ -19,7 +21,13 @@ export function OrderPage() {
   const { trackOrder, order, cancelOrder, cancelUnavailableLine } = useApp();
 
   useEffect(() => {
-    if (orderId) void trackOrder(orderId);
+    if (!orderId) return;
+    void trackOrder(orderId);
+
+    // Suivi en direct : le serveur pousse un événement à chaque changement de statut.
+    return realtime.subscribe((event) => {
+      if (isOrderEvent(event, orderId)) void trackOrder(orderId);
+    });
   }, [orderId, trackOrder]);
 
   if (!order) return null;

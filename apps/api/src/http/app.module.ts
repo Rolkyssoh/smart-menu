@@ -11,8 +11,10 @@ import { AlertsController } from './alerts.controller.ts';
 import { AuthController } from './auth.controller.ts';
 import {
   API_CORE_PROVIDER,
+  API_EVENTS_PROVIDER,
   API_STORE_PROVIDER,
   AUTH_CORE_PROVIDER,
+  LOGO_STORAGE_PROVIDER,
 } from './api-core.provider.ts';
 import { ApiExceptionFilter } from './api-exception.filter.ts';
 import { AuthGuard, RolesGuard } from './auth.ts';
@@ -36,9 +38,11 @@ import { UsersController } from './users.controller.ts';
     StatsController,
   ],
   providers: [
+    API_EVENTS_PROVIDER,
     API_STORE_PROVIDER,
     API_CORE_PROVIDER,
     AUTH_CORE_PROVIDER,
+    LOGO_STORAGE_PROVIDER,
     AuthGuard,
     RolesGuard,
     { provide: APP_FILTER, useClass: ApiExceptionFilter },

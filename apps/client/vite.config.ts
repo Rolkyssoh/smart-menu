@@ -49,6 +49,13 @@ export default defineConfig({
       },
     }),
   ],
-  // Le logo du restaurant vient de l'API réelle (parcours de commande encore sur mock).
-  server: { port: 5173, proxy: { '/api': { target: 'http://localhost:4200', changeOrigin: true } } },
+  // Le logo et le menu viennent de l'API réelle ; le suivi de commande est poussé
+  // sur le canal temps réel `/ws` (WebSocket, proxy dédié).
+  server: {
+    port: 5173,
+    proxy: {
+      '/api': { target: 'http://localhost:4200', changeOrigin: true },
+      '/ws': { target: 'ws://localhost:4200', ws: true },
+    },
+  },
 });

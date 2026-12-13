@@ -324,6 +324,18 @@ export interface CreateAlertPayload {
 /** Portée de l'addition demandée par le client. */
 export type BillScope = 'table' | 'guest' | 'guests';
 
+/**
+ * Événements temps réel poussés par le serveur sur le canal WebSocket.
+ *
+ * Contrat partagé : le serveur les émet (`apps/api/src/core/events.ts`), les façades
+ * client les consomment (`RealtimeClient.subscribe`). Chaque événement porte de quoi
+ * savoir à quel restaurant il appartient (`order.restaurantId` / `alert.restaurantId`).
+ */
+export type RealtimeEvent =
+  | { type: 'order_created'; order: Order }
+  | { type: 'order_updated'; order: Order }
+  | { type: 'alert_created'; alert: Alert };
+
 /** Addition d'une session (toute la table ou un convive). */
 export interface Bill {
   sessionId: string;

@@ -1,0 +1,477 @@
+/**
+ * Test de fumée de la couche HTTP et du canal temps réel — le seul garde-fou
+ * automatisé sur les routes Nest et le WebSocket.
+ *
+ * Démarre **la vraie application** (`createApp` + `startServer`) sur un port
+ * éphémère, puis l'interroge avec `fetch` et un `WebSocket` natif : aucune
+ * dépendance, aucun process enfant (compatible sandbox DSH).
+ *
+ * ⚠️ Le module est importé depuis `dist/api` : il utilise des décorateurs, que Node
+ * ne sait pas exécuter depuis les sources. `pnpm check` construit l'API **avant** de
+ * lancer ces tests (étape « build API Nest »).
+ *
+ * Le store est celui du **mémoire** (données de démo `resto_1`), avec un super-admin
+ * de démonstration pour obtenir un jeton de session (le canal temps réel l'exige).
+ */
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { after, before, test } from 'node:test';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+import type {
+  AuthSession,
+  Bill,
+  Menu,
+  Order,
+  RealtimeEvent,
+  RestaurantProfile,
+  Session,
+} from '@resto-qr/types';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const ROOT = join(here, '..', '..', '..');
+const ENTRY = join(ROOT, 'dist', 'api', 'apps', 'api', 'src', 'http', 'create-app.js');
+
+const ADMIN_EMAIL = 'admin@test.local';
+const ADMIN_PASSWORD = 'mot-de-passe-de-test-1234';
+
+interface ServerAddress {
+  port: number;
+}
+
+interface BootedApp {
+  listen(port: number): Promise<unknown>;
+  getHttpServer(): { address(): unknown };
+  close(): Promise<void>;
+}
+
+type RealtimeSocket = Pick<
+  WebSocket,
+  'close' | 'onmessage' | 'onopen' | 'onclose' | 'readyState'
+>;
+
+let app: BootedApp | undefined;
+let dispose: (() => void) | undefined;
+let baseUrl = '';
+let port = 0;
+
+before(async () => {
+  assert.ok(
+    existsSync(ENTRY),
+    `build API manquant (${ENTRY}). Lancer \`pnpm check\` : l'étape « build API Nest » doit précéder les tests HTTP.`
+  );
+
+  // Super-admin de démonstration : provisionné par le provider au premier démarrage.
+  process.env.PLATFORM_ADMIN_EMAIL = ADMIN_EMAIL;
+  process.env.PLATFORM_ADMIN_PASSWORD = ADMIN_PASSWORD;
+  delete process.env.DATABASE_URL;
+  // Les logos écrits par les tests ne doivent pas atterrir dans le dépôt.
+  process.env.UPLOADS_DIR = join(ROOT, '.tmp', 'uploads-test');
+
+  const module_ = (await import(pathToFileURL(ENTRY).href)) as {
+    createApp: (options?: {
+      logger?: boolean;
+      memoryStore?: boolean;
+    }) => Promise<BootedApp>;
+    startServer: (app: BootedApp, port: number) => Promise<() => void>;
+  };
+
+  app = await module_.createApp({ logger: false, memoryStore: true });
+  dispose = await module_.startServer(app, 0);
+
+  const address = app.getHttpServer().address();
+  assert.ok(address && typeof address === 'object', 'adresse du serveur introuvable');
+  port = (address as ServerAddress).port;
+  baseUrl = `http://127.0.0.1:${port}`;
+});
+
+after(async () => {
+  dispose?.();
+  await app?.close();
+});
+
+// ---------------------------------------------------------------------------
+// Helpers HTTP
+// ---------------------------------------------------------------------------
+
+const get = (path: string, init?: RequestInit): Promise<Response> =>
+  fetch(`${baseUrl}${path}`, init);
+
+const postJson = (path: string, body: unknown, token?: string): Promise<Response> =>
+  fetch(`${baseUrl}${path}`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify(body),
+  });
+
+const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Ouvre une session de table (client anonyme, par QR). */
+async function createSession(tableId: string): Promise<Session> {
+  const response = await postJson('/api/restaurants/resto_1/sessions', { tableId });
+  assert.ok(response.ok, `session refusée (${response.status})`);
+  return (await response.json()) as Session;
+}
+
+/** Passe une commande dans une session existante. */
+async function orderInSession(sessionId: string, dishId = 'dish_tajine'): Promise<Order> {
+  const response = await postJson('/api/orders', {
+    sessionId,
+    lines: [{ dishId, quantity: 1, removedIngredients: [], addedIngredients: [] }],
+  });
+  assert.ok(response.ok, `commande refusée (${response.status})`);
+  return (await response.json()) as Order;
+}
+
+/** Ouvre une session de table et y passe une commande (client anonyme). */
+async function placeOrder(dishId = 'dish_tajine'): Promise<Order> {
+  const session = await createSession('table_1');
+  return orderInSession(session.id, dishId);
+}
+
+async function login(email = ADMIN_EMAIL, password = ADMIN_PASSWORD): Promise<string> {
+  const response = await postJson('/api/auth/login', { email, password });
+  assert.ok(response.ok, `connexion refusée (${response.status})`);
+  const session = (await response.json()) as AuthSession;
+  return session.accessToken;
+}
+
+// ---------------------------------------------------------------------------
+// Helpers temps réel
+// ---------------------------------------------------------------------------
+
+interface RealtimeCredential {
+  token?: string;
+  sessionId?: string;
+}
+
+function socketUrl(credential: RealtimeCredential = {}): string {
+  const params = new URLSearchParams();
+  if (credential.token) params.set('token', credential.token);
+  if (credential.sessionId) params.set('session', credential.sessionId);
+  const query = params.toString();
+  return `ws://127.0.0.1:${port}/ws${query ? `?${query}` : ''}`;
+}
+
+interface Collected {
+  events: RealtimeEvent[];
+  close: () => void;
+}
+
+/** Ouvre un canal authentifié (jeton personnel ou session de table) et collecte les événements. */
+async function openChannel(credential: RealtimeCredential): Promise<Collected> {
+  const socket: RealtimeSocket = new WebSocket(socketUrl(credential));
+  const events: RealtimeEvent[] = [];
+
+  socket.onmessage = (event: MessageEvent) => {
+    if (typeof event.data !== 'string') return;
+    events.push(JSON.parse(event.data) as RealtimeEvent);
+  };
+
+  await new Promise<void>((resolve, reject) => {
+    socket.onopen = () => resolve();
+    socket.onclose = () => reject(new Error('canal fermé avant ouverture (credential refusée ?)'));
+  });
+
+  // Le serveur ferme juste après la poignée de main si la credential est refusée :
+  // sans ce contrôle, un test d'isolation passerait à vide (aucun événement reçu).
+  await delay(150);
+  if (socket.readyState !== WebSocket.OPEN) {
+    throw new Error('canal fermé juste après ouverture (credential refusée ?)');
+  }
+
+  return { events, close: () => socket.close() };
+}
+
+/** Ouvre une connexion refusée et renvoie son code de fermeture. */
+function refusalCode(credential: RealtimeCredential = {}): Promise<number> {
+  const socket: RealtimeSocket = new WebSocket(socketUrl(credential));
+
+  return new Promise<number>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('aucune fermeture reçue')), 3000);
+    socket.onclose = (event: CloseEvent) => {
+      clearTimeout(timer);
+      resolve(event.code);
+    };
+  });
+}
+
+/** Attend qu'un événement satisfaisant le prédicat arrive. */
+async function waitForEvent(
+  channel: Collected,
+  predicate: (event: RealtimeEvent) => boolean,
+  timeoutMs = 3000
+): Promise<RealtimeEvent> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const found = channel.events.find(predicate);
+    if (found) return found;
+    await delay(25);
+  }
+  throw new Error(`aucun événement attendu (reçus : ${channel.events.length})`);
+}
+
+// ---------------------------------------------------------------------------
+// Routes publiques
+// ---------------------------------------------------------------------------
+
+test('GET /menu renvoie le menu de démonstration, catégories triées', async () => {
+  const response = await get('/api/restaurants/resto_1/menu');
+  assert.equal(response.status, 200);
+
+  const menu = (await response.json()) as Menu;
+  assert.equal(menu.restaurantId, 'resto_1');
+  assert.ok(menu.dishes.length >= 3, 'le menu de démo contient au moins 3 plats');
+
+  const positions = menu.categories.map((category) => category.position);
+  assert.deepEqual(positions, [...positions].sort((a, b) => a - b), 'catégories triées');
+});
+
+test('GET /restaurants/:id renvoie le profil public (sans réglages internes)', async () => {
+  const response = await get('/api/restaurants/resto_1');
+  assert.equal(response.status, 200);
+
+  const profile = (await response.json()) as RestaurantProfile & { settings?: unknown };
+  assert.equal(profile.name, 'Dar Zitoun');
+  assert.equal(profile.settings, undefined, 'les réglages internes ne sortent pas du profil');
+});
+
+// ---------------------------------------------------------------------------
+// Erreurs : statut + corps { code, message }
+// ---------------------------------------------------------------------------
+
+test('un restaurant inconnu renvoie 404 avec un corps { code, message }', async () => {
+  const response = await get('/api/restaurants/resto_inconnu/menu');
+  assert.equal(response.status, 404);
+
+  const body = (await response.json()) as { code?: string; message?: string };
+  assert.equal(body.code, 'not_found');
+  assert.match(body.message ?? '', /Restaurant inconnu/);
+});
+
+test('une commande sur une session inconnue est refusée', async () => {
+  const response = await postJson('/api/orders', { sessionId: 'session_inconnue', lines: [] });
+  assert.equal(response.status, 404);
+
+  const body = (await response.json()) as { code?: string; message?: string };
+  assert.match(body.message ?? '', /Session introuvable/);
+});
+
+// ---------------------------------------------------------------------------
+// Parcours de commande
+// ---------------------------------------------------------------------------
+
+test('session → commande → addition : le serveur recalcule les montants', async () => {
+  const sessionResponse = await postJson('/api/restaurants/resto_1/sessions', {
+    tableId: 'table_8',
+  });
+  assert.equal(sessionResponse.status, 201, 'Nest renvoie 201 à la création');
+
+  const session = (await sessionResponse.json()) as Session;
+  assert.equal(session.tableNumber, 8);
+  assert.equal(session.guests.length, 1);
+
+  // Commande sur CETTE session : l'addition doit la compter.
+  const orderResponse = await postJson('/api/orders', {
+    sessionId: session.id,
+    lines: [{ dishId: 'dish_tajine', quantity: 1, removedIngredients: [], addedIngredients: [] }],
+  });
+  assert.equal(orderResponse.status, 201);
+  const order = (await orderResponse.json()) as Order;
+
+  assert.equal(order.status, 'received');
+  assert.equal(order.validation, 'pending', '1re commande d’une session : validation requise');
+  assert.equal(order.total, 85, 'prix recalculé côté serveur');
+
+  const billResponse = await get(`/api/sessions/${session.id}/bill?scope=table`);
+  assert.equal(billResponse.status, 200);
+
+  const bill = (await billResponse.json()) as Bill;
+  assert.equal(bill.orderCount, 1);
+  assert.equal(bill.total, order.total);
+});
+
+// ---------------------------------------------------------------------------
+// Guards (RBAC)
+// ---------------------------------------------------------------------------
+
+test('une route du personnel refuse un appel sans jeton (401)', async () => {
+  const response = await get('/api/restaurants/resto_1/tables');
+  assert.equal(response.status, 401);
+});
+
+test('une route protégée refuse un jeton inventé (401)', async () => {
+  const response = await get('/api/restaurants/resto_1/tables', {
+    headers: { authorization: 'Bearer jeton-invalide' },
+  });
+  assert.equal(response.status, 401);
+});
+
+test('le super-admin exige une authentification (401)', async () => {
+  const response = await get('/api/admin/restaurants');
+  assert.equal(response.status, 401);
+});
+
+// ---------------------------------------------------------------------------
+// Temps réel (WebSocket)
+// ---------------------------------------------------------------------------
+
+test('le canal refuse une connexion sans credential (4401)', async () => {
+  assert.equal(await refusalCode(), 4401);
+});
+
+test('une session de table inconnue est refusée (4401)', async () => {
+  assert.equal(await refusalCode({ sessionId: 'session_inconnue' }), 4401);
+});
+
+test('une commande passée en HTTP est poussée sur le canal du personnel', async () => {
+  const channel = await openChannel({ token: await login() });
+  try {
+    const order = await placeOrder();
+
+    const event = await waitForEvent(
+      channel,
+      (candidate) => candidate.type === 'order_created' && candidate.order.id === order.id
+    );
+
+    assert.equal(event.type, 'order_created');
+    if (event.type !== 'order_created') return;
+    assert.equal(event.order.restaurantId, 'resto_1');
+    assert.equal(event.order.total, 85);
+  } finally {
+    channel.close();
+  }
+});
+
+test('un invité suit sa propre commande sur le canal temps réel', async () => {
+  const session = await createSession('table_1');
+  const channel = await openChannel({ sessionId: session.id });
+  try {
+    const order = await orderInSession(session.id);
+
+    const event = await waitForEvent(
+      channel,
+      (candidate) => candidate.type === 'order_created' && candidate.order.id === order.id
+    );
+
+    assert.equal(event.type, 'order_created');
+    if (event.type !== 'order_created') return;
+    assert.equal(event.order.sessionId, session.id);
+  } finally {
+    channel.close();
+  }
+});
+
+test('un invité ne reçoit pas les commandes d’une autre table', async () => {
+  const mine = await createSession('table_1');
+  const other = await createSession('table_8');
+  const channel = await openChannel({ sessionId: mine.id });
+  try {
+    const order = await orderInSession(other.id);
+
+    await delay(400);
+    const leaked = channel.events.filter(
+      (event) => event.type === 'order_created' && event.order.id === order.id
+    );
+    assert.deepEqual(leaked, [], 'une table ne doit pas voir la commande d’une autre');
+  } finally {
+    channel.close();
+  }
+});
+
+test('un gérant ne reçoit pas les commandes d’un autre restaurant', async () => {
+  const adminToken = await login();
+  const suffix = Date.now();
+  const managerEmail = `gerant-${suffix}@test.local`;
+
+  const created = await postJson(
+    '/api/admin/restaurants',
+    {
+      name: `Autre Restaurant ${suffix}`,
+      slug: `autre-${suffix}`,
+      currency: 'MAD',
+      settings: { alertDelaySeconds: 120, cancellationRules: 'Annulation libre avant préparation.' },
+      manager: { name: 'Gérant Test', email: managerEmail, password: 'mot-de-passe-1234' },
+    },
+    adminToken
+  );
+  assert.ok(created.ok, `création du restaurant refusée (${created.status})`);
+
+  const channel = await openChannel({ token: await login(managerEmail, 'mot-de-passe-1234') });
+  try {
+    const order = await placeOrder();
+
+    await delay(500);
+    const leaked = channel.events.filter(
+      (event) => event.type === 'order_created' && event.order.id === order.id
+    );
+    assert.deepEqual(leaked, [], 'les événements d’un autre restaurant ne doivent pas fuiter');
+  } finally {
+    channel.close();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Logo : poids plafonné côté serveur
+// ---------------------------------------------------------------------------
+
+const TINY_PNG =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+function restaurantPayload(suffix: number, logoUrl?: string) {
+  return {
+    name: `Restaurant Logo ${suffix}`,
+    slug: `logo-${suffix}`,
+    currency: 'MAD',
+    settings: { alertDelaySeconds: 60, cancellationRules: 'Annulation libre.' },
+    ...(logoUrl ? { logoUrl } : {}),
+    manager: { name: 'Gérant Logo', email: `logo-${suffix}@test.local`, password: 'mot-de-passe-1234' },
+  };
+}
+
+test('un logo non compressé est refusé en 413 (aucune image brute en base)', async () => {
+  const adminToken = await login();
+  const suffix = Date.now();
+  const oversized = `data:image/png;base64,${'A'.repeat(300_000)}`;
+
+  const response = await postJson(
+    '/api/admin/restaurants',
+    restaurantPayload(suffix, oversized),
+    adminToken
+  );
+
+  assert.equal(response.status, 413);
+  const body = (await response.json()) as { code?: string };
+  assert.equal(body.code, 'logo_too_large');
+});
+
+test('un logo compressé est écrit sur disque et servi par son URL courte', async () => {
+  const adminToken = await login();
+  const suffix = Date.now();
+
+  const created = await postJson(
+    '/api/admin/restaurants',
+    restaurantPayload(suffix, TINY_PNG),
+    adminToken
+  );
+  assert.ok(created.ok, `création refusée (${created.status})`);
+  // L'API renvoie le restaurant créé **et** son premier gérant.
+  const { restaurant } = (await created.json()) as { restaurant: { id: string } };
+
+  const profileResponse = await get(`/api/restaurants/${restaurant.id}`);
+  assert.equal(profileResponse.status, 200);
+  const profile = (await profileResponse.json()) as RestaurantProfile;
+
+  // La base ne stocke plus de base64 : une URL courte content-addressed.
+  assert.match(profile.logoUrl ?? '', /^\/api\/uploads\/logos\/[0-9a-f]{16}\.png$/);
+
+  const image = await get(profile.logoUrl ?? '');
+  assert.equal(image.status, 200, 'le fichier est bien servi par l’API');
+
+  const bytes = Buffer.from(await image.arrayBuffer());
+  assert.equal(bytes.subarray(1, 4).toString('latin1'), 'PNG', 'signature PNG intacte');
+});

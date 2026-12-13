@@ -48,6 +48,10 @@ export default defineConfig({
   ],
   server: {
     port: 5174,
-    proxy: { '/api': { target: 'http://localhost:4200', changeOrigin: true } },
+    proxy: {
+      '/api': { target: 'http://localhost:4200', changeOrigin: true },
+      // Canal temps réel : commandes et alertes poussées par le serveur.
+      '/ws': { target: 'ws://localhost:4200', ws: true },
+    },
   },
 });

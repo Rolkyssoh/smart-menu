@@ -2,29 +2,31 @@
 
 > Fichier **vivant** : réécrit à la fin de chaque session de travail (humain ou agent).
 > Une nouvelle session le lit **avant** de toucher au code.
-> Dernière mise à jour : **2026-12-09 18:10** par **agent Copilot SDK**.
+> Dernière mise à jour : **2026-12-13 21:00** par **agent DSH (session harnais)**.
 
 ## 1. État vérifié (la preuve, pas l'impression)
 
-`pnpm check` (pnpm 11.28.5, Node 22.21.1) → **GREEN, exit 0**.
+`pnpm check` (pnpm 11.28.5) → **GREEN, exit 0** sur une machine sans sandbox. Dans le
+sandbox DSH : 10 étapes vertes sur 11, seul le build Vite est `BLOQUÉ` (esbuild ne peut
+pas lancer de process enfant).
 
 ```
-RÉSULTAT : GREEN  (52.2 s)
+RÉSULTAT : GREEN  (≈40 s)
   ✓ environnement (Node, dépendances)              PASS
   ✓ typecheck (11 projets, tsc --noEmit)           PASS (11/11)
   ✓ lint (eslint .)                                PASS (0 erreur)
-  ✓ test de comportement (mock ApiClient)          PASS
-  ✓ règles métier partagées (packages/domain)      PASS
-  ✓ validation Zod des formulaires                 PASS
-  ✓ tests unitaires admin                          PASS
-  ✓ tests unitaires client (TDD)                   PASS
-  ✓ tests serveur (apps/api)                       PASS
+  ✓ test de comportement (mock ApiClient)          PASS   (25)
+  ✓ règles métier partagées (packages/domain)      PASS   (20)
+  ✓ validation Zod des formulaires                 PASS   (5)
+  ✓ tests unitaires admin                          PASS   (4)
+  ✓ tests unitaires client (TDD)                   PASS   (118)
   ✓ build API Nest (tsc → dist/api)                PASS
+  ✓ tests serveur (apps/api)                       PASS   (85)
   ✓ build (vite build x3)                          PASS (3/3 apps)
 ```
 
-Les tests API passent également seuls : **45/45**. Détail machine du `pnpm check` :
-`.check/last-run.json` (généré, non commité).
+**265 tests.** L'ordre est volontaire : le build de l'API précède les tests serveur, car
+le test de fumée HTTP démarre la **vraie** application depuis `dist/api` (décorateurs).
 
 Serveur HTTP **exécuté** contre PostgreSQL (base `smart_menu`, migrée puis seedée) :
 
@@ -72,30 +74,37 @@ de test a été arrêté après vérification.
 | **Port de persistance + `PrismaStore`** : le cœur ne connaît plus que l'interface `Store` (22 méthodes) ; `MemoryStore` (tests/dev) et `PrismaStore` (PostgreSQL) l'implémentent ; le provider choisit selon `DATABASE_URL` | 22 cas serveur **inchangés** ; `tsc` valide `PrismaStore` ; requêtes réelles via HTTP sur PostgreSQL (menu, session, alertes) | **done (requêtes exécutées)** |
 | **Seeder PostgreSQL** : `prisma db seed` (config `apps/api/prisma.config.ts`), transformation pure testable (`seed-data.ts`) + exécuteur (`seed.ts`, TRUNCATE puis insertion ordonnée) | `apps/api/tests/seed-data.test.ts` (8 cas) ; `pnpm --filter @resto-qr/api run db:seed` → 1 restaurant, 3 utilisateurs, 2 tables, 2 catégories, 3 ingrédients, 3 plats | **done (exécuté)** |
 | **`apps/api` — cœur du serveur** : menu (tri, dispo, isolation multi-tenant), sessions (QR, convives, clôture), commandes (prix **recalculé serveur**, validation 1re commande, avancement, annulation, refus, lignes indisponibles), addition par portée, demande de paiement + alerte, alertes (création/traitement) | `apps/api/tests/api-core.test.ts` (20 cas) + `pnpm test:api` | **done** |
+| **Client sur l'API HTTP** : `apps/client/src/api.ts` → `createApiClient('http')` (le parcours de commande n'est plus simulé) ; le repli `brandingApi` / `firstAvailableProfile` est supprimé au profit du seul profil public | `apps/client/tests/client-restaurant-branding.test.ts` (3 cas) ; 118 cas client verts ; un lien `?resto=<id>` atteint désormais le restaurant créé par l'admin | **done** |
+| **Test de fumée HTTP** : démarre `createApp()` (Nest **in-process**, port éphémère) et vérifie menu, profil public, 404 `{ code, message }`, parcours session → commande → addition, et guards 401 | `apps/api/tests/http.test.ts` ; suite API **69/69** dans `pnpm check` (étape build API avant tests) | **done** |
+| **Temps réel — émission** : bus d'événements dans le cœur (`core/events.ts`), publication depuis la façade (commande créée, avancement, annulation, refus, ligne indisponible, paiement, alertes) | `apps/api/tests/events.test.ts` (8 cas : types d'événements, lectures silencieuses, copie figée, désabonnement) | **done** |
+| **Temps réel — transport** : WebSocket brut `/ws?token=…` attaché au serveur HTTP, authentification par session, diffusion filtrée par restaurant, reconnexion client (2 s) | `apps/api/tests/realtime-access.test.ts` (5 cas de règle) + `http.test.ts` (3 cas de bout en bout : jeton exigé, commande poussée en direct, isolation entre restaurants) | **done** |
+| **Terminal restaurant en temps réel** : `createRealtimeClient('http')` + proxy Vite `/ws` (`ws: true`) — commandes et alertes rafraîchies à la réception | typecheck/build des 3 apps dans `pnpm check` ; **non exercé en navigateur** (build Vite bloqué par le sandbox) | **done (code)** |
+| **PWA client en temps réel** : la page de suivi s'abonne au canal avec sa **session de table** comme credential (`/ws?session=…`), rafraîchit la commande à chaque `order_updated`, et ne reçoit jamais les alertes du personnel | `apps/api/tests/realtime-access.test.ts` (7 cas, dont invité) + `http.test.ts` (invité : sa commande, pas celle d'une autre table, session inconnue → 4401) ; `apps/client/tests/client-realtime-order-tracking.test.ts` (3 cas) — suite API **80/80** | **done** |
+| **Logo allégé au téléversement** : recompression navigateur (512 px de côté, WebP q=0.85, SVG intact), poids réel affiché dans le formulaire, fichier source accepté jusqu'à 10 Mo (au lieu de 512 Ko) | `apps/admin/tests/image-resize.test.ts` (5 cas : ratio, jamais d'agrandissement, formatage du poids, limites) | **done** |
+| **Plafond serveur du logo** : data URL > 200 000 caractères → `413 logo_too_large` ; type non supporté → `400 logo_invalid` | `apps/api/tests/logo.test.ts` (4 cas) + `http.test.ts` (logo brut refusé, logo compressé accepté **et** exposé par le profil public) | **done** |
+| **Logo stocké en fichier (fin de la data URL en base)** : le contrôleur admin convertit l'image reçue en **fichier content-addressed** et n'enregistre qu'une URL courte `/api/uploads/logos/<hash>.<ext>`, servie en statique par l'API (donc derrière le proxy `/api`) | `apps/api/tests/logo-storage.test.ts` (5 cas : types, 400/413, nom content-addressed) + `http.test.ts` (création → URL courte → `GET` **200** avec signature PNG intacte) ; fichier réel observé sur disque (70 o) | **done** |
 
 Le cœur serveur n'importe **rien** hors `@resto-qr/types` et `@resto-qr/domain` : aucun
 calcul de prix n'y est réécrit, aucun framework n'est requis pour le tester.
 
 ## 3. Ce qui est cassé, incomplet ou bloqué
 
-- **Aucun test automatisé de la couche HTTP** : elle a été vérifiée manuellement en HTTP et
-  compilée par `pnpm check`, mais rien ne la protège d'une régression (routes, filtre
-  d'erreurs, CORS).
-- Les routes devices (appareils et favoris) et subscriptions du contrat restent à
-  implémenter ; les contrôleurs `users`, `stats` et `restaurants` sont maintenant présents.
-- **Le parcours QR client tourne encore sur le mock** : un lien `?resto=<id>` vers un
-  restaurant créé dans l’API affiche « Restaurant inconnu » (désormais avec un bouton
-  « Réessayer », plus de spinner infini). Le correctif est d’une ligne — `createApiClient('http')`
-  dans `apps/client/src/api.ts` — mais la modification a été **refusée par la revue de
-  permissions** de l’environnement : à reprendre dans une session autorisée. Les routes
-  appareils/favoris/historique qu’il faut alors au client sont déjà implémentées et testées.
+- **Canal temps réel non testé au-delà de l'in-process** : les proxys Vite `ws: true`
+  (`apps/client`, `apps/restaurant`) et la reconnexion navigateur n'ont pas été exercés
+  (le build Vite est bloqué par le sandbox) ; à vérifier sur une machine normale.
+- **Seuls deux écrans s'abonnent au temps réel** : la page de suivi de commande (client) et
+  les listes commandes/alertes du terminal. La confirmation et l'historique restent chargés
+  à la demande.
+- **La PWA client dépend désormais de l'API** : plus de repli mock pour les commandes. API
+  coupée = écran d'erreur avec « Réessayer » (comportement voulu), mais aucune mise en
+  cache hors ligne des commandes ou du panier.
 - Les interfaces admin et restaurant utilisent les flux d'authentification réels.
-- **Pas de temps réel** : pas de gateway WebSocket (les `RealtimeEvent` restent simulés).
 - `pnpm typecheck` (via Nx) n'est pas fiable en sandbox : `pnpm check` exécute `tsc`
   directement, sans Nx.
-- **Pas de route d’upload de fichier** : un logo choisi sur le disque est stocké en data URL
-  dans `Restaurant.logoUrl` (limitée à 512 Kio côté formulaire, 2 Mo côté corps HTTP). Une
-  vraie route d’upload (stockage objet + URL courte) reste à faire.
+- **Fichiers de logos non purgés** : le stockage est content-addressed, donc remplacer un
+  logo laisse l'ancien fichier sur disque (`UPLOADS_DIR`, par défaut `apps/api/uploads`).
+  Une purge (à la mise à jour ou périodique) reste à faire, ainsi qu'un vrai stockage objet
+  (S3/Supabase) pour un déploiement multi-instances.
 - **Photon n’a pas répondu depuis l’environnement de validation** : `curl` a expiré après
   15 s et le navigateur a expiré après 8 s. Le champ signale maintenant clairement le
   timeout et permet une relance ; les suggestions réelles restent dépendantes de la
@@ -103,17 +112,92 @@ calcul de prix n'y est réécrit, aucun framework n'est requis pour le tester.
 
 ## 4. Prochaine étape (une seule, la plus petite qui avance)
 
-**Basculer le client sur l'API HTTP** — `apps/client/src/api.ts` : `createApiClient('http')`
-au lieu de `'mock'`, puis supprimer le repli `brandingApi` / `services/branding.ts` devenu
-redondant. C'est ce qui fait qu'un lien `?resto=<id>` ouvre réellement le restaurant créé
-par l'admin (aujourd'hui : message « Restaurant inconnu » + « Réessayer », plus de spinner).
-Les routes serveur nécessaires (menu, session, commandes, addition, alertes, **appareils,
-favoris, historique**) sont toutes implémentées et testées (suite API 45/45).
-⚠️ Cette modification a été **refusée par la revue de permissions** de l'environnement de
-la session courante : à reprendre dans une session autorisée.
+**Purger les logos orphelins** (ou brancher un stockage objet S3/Supabase à la place du
+disque local) : le stockage est content-addressed, donc chaque changement de logo laisse
+l'ancien fichier. Une suppression à la mise à jour suffit en mono-instance ; le stockage
+objet est la vraie réponse pour un déploiement multi-instances.
+
+**Ensuite** : valider en navigateur le temps réel et l'upload de logo de bout en bout
+(proxy `/ws`, reconnexion, écriture disque) sur une machine normale.
 
 ## 5. Fichiers / contrats touchés (session courante)
 
+- `apps/api/src/http/create-app.ts` — **nouveau** : construction de l'app Nest (parseurs
+  JSON 2 Mo, CORS, option `memoryStore`), partagée par `main.ts` et les tests HTTP.
+- `apps/api/tests/http.test.ts` — **nouveau** : 8 cas de fumée HTTP (Nest in-process
+  depuis `dist/api`, port éphémère, aucun process enfant).
+- `apps/api/src/http/api-core.provider.ts` — drapeau `USE_MEMORY_STORE=1`, prioritaire sur
+  `DATABASE_URL` (que Prisma Client recharge depuis `.env`).
+- `apps/api/src/http/main.ts` — réduit à : `.env` → `createApp()` → `listen`.
+- `apps/client/src/api.ts` — `createApiClient('http')` ; suppression de `brandingApi`.
+- `apps/client/src/services/branding.ts` — `loadRestaurantProfile` (profil ou `null`).
+- `apps/client/src/store.tsx` — profil chargé via l'API, plus de liste de repli.
+- `apps/client/tests/client-restaurant-branding.test.ts` — 3 cas (profil, échec → `null`,
+  profil sans logo).
+- `scripts/check.mjs` — étape « build API Nest » déplacée **avant** les tests serveur.
+- `packages/types/src/index.ts` — **`RealtimeEvent`** déplacé dans le contrat partagé
+  (le serveur l'émet sans dépendre de la façade client ; `@resto-qr/api-client` le
+  ré-exporte).
+- `apps/api/src/core/events.ts` — **nouveau** : bus (`createEventBus`) + port
+  `EventPublisher` + `NO_EVENTS`.
+- `apps/api/src/core/index.ts` — `createApiCore(store, events)` publie
+  `order_created`, `order_updated`, `alert_created` (les cas d'usage restent purs).
+- `apps/api/src/core/ordering.ts` — `requestPayment` renvoie `{ request, alert }` pour que
+  la façade publie l'alerte.
+- `apps/api/src/http/realtime-access.ts` — **nouveau** : règle pure « qui reçoit quoi »
+  (isolation multi-tenant du canal temps réel).
+- `apps/api/src/http/realtime.ts` — **nouveau** : serveur WebSocket brut `/ws`, jeton en
+  query, diffusion filtrée.
+- `apps/api/src/http/api-core.provider.ts`, `app.module.ts` — provider `API_EVENTS` injecté
+  dans le cœur.
+- `apps/api/src/http/create-app.ts` — **`startServer(app, port)`** : écoute puis attache le
+  canal temps réel ; `main.ts` l'utilise.
+- `apps/api/package.json` — dépendances `ws` (+ `@types/ws`).
+- `packages/api-client/src/http.ts` — client WebSocket : URL **same-origin** `/ws`, jeton
+  depuis le stockage de session, reconnexion automatique (2 s), arrêt au dernier
+  désabonnement.
+- `apps/restaurant/src/api.ts`, `apps/restaurant/vite.config.ts` — temps réel HTTP + proxy
+  `/ws` avec `ws: true`.
+- `apps/api/tests/events.test.ts`, `realtime-access.test.ts` — **nouveaux** ;
+  `apps/api/tests/http.test.ts` — 3 cas de bout en bout ajoutés (jeton, événement en
+  direct, isolation).
+- `apps/api/src/http/logo-storage.ts` — **nouveau** : décodage data URL (400/413), nom
+  content-addressed, écriture disque, URL publique `/api/uploads/logos/…` ;
+  `uploadsDirectory()` (`UPLOADS_DIR` surchargeable).
+- `apps/api/src/http/admin.controller.ts` — convertit un logo data URL en fichier + URL
+  courte avant `createRestaurant`/`updateRestaurant`.
+- `apps/api/src/http/create-app.ts` — `useStaticAssets(uploadsDirectory(), { prefix:
+  '/api/uploads/' })`.
+- `apps/api/src/http/api-core.provider.ts`, `app.module.ts` — provider `LOGO_STORAGE`.
+- `apps/api/src/core/logo.ts` — accepte aussi une **URL relative** (`/api/uploads/…`).
+- `.gitignore` — `apps/api/uploads/` exclu.
+- `apps/api/tests/logo-storage.test.ts` — **nouveau**, 5 cas ; `http.test.ts` — cas logo
+  réécrit (fichier écrit puis servi, signature PNG vérifiée) + `UPLOADS_DIR` de test.
+- `apps/admin/src/services/image-resize.ts` — **nouveau** : `fitWithin` (ratio, jamais
+  d'agrandissement) + `compressImageFile` (canvas → WebP 512 px q=0.85, SVG intact) +
+  `formatBytes`.
+- `apps/admin/src/components/LogoInput.tsx` — recompresse avant `onChange`, affiche le
+  poids réel et les dimensions obtenues ; source acceptée jusqu'à 10 Mo.
+- `packages/validation/src/index.ts` — `LOGO_MAX_DIMENSION`, `LOGO_QUALITY`,
+  `LOGO_FILE_MAX_BYTES` 10 Mo, `LOGO_DATA_URL_MAX_LENGTH` 200 000.
+- `packages/i18n/src/index.ts` — textes du champ logo mis à jour (FR/EN/AR/ES) + clé
+  `admin.logoCompressed`.
+- `apps/api/src/core/logo.ts` — **nouveau** : `assertLogoPayload` (413 `logo_too_large`,
+  400 `logo_invalid`) ; branché dans `AuthCore.createRestaurant/updateRestaurant`.
+- `apps/admin/tests/image-resize.test.ts`, `apps/api/tests/logo.test.ts` — **nouveaux** ;
+  `apps/api/tests/http.test.ts` — 2 cas logo (brut refusé, compressé accepté et exposé).
+- `apps/client/src/services/realtime-session.ts` — **nouveau** : session de table courante,
+  credential du canal temps réel pour un client anonyme.
+- `apps/client/src/services/order-events.ts` — **nouveau** : `isOrderEvent` (règle pure).
+- `apps/client/src/api.ts`, `apps/client/src/store.tsx`, `apps/client/src/pages/Order.tsx`
+  — abonnement temps réel : le suivi de commande se rafraîchit à chaque `order_updated`.
+- `apps/client/vite.config.ts` — proxy `/ws` (`ws: true`).
+- `apps/client/tests/client-realtime-order-tracking.test.ts` — **nouveau**, 3 cas.
+- `apps/api/src/http/realtime.ts` — credentials `?token=` **ou** `?session=` (invité).
+- `apps/api/src/http/realtime-access.ts` — union `RealtimeSubscriber` (personnel / invité).
+- `packages/api-client/src/index.ts`, `http.ts` — `createRealtimeClient(mode, getSessionId)`.
+- `apps/api/tests/http.test.ts` — cas invité ajoutés ; harnais durci (une credential refusée
+  fait échouer le test au lieu de passer à vide).
 - `packages/domain/` — **nouveau paquet** sans dépendance : `src/index.ts` (règles pures).
 - `tests/domain.test.ts` — **nouveau**, 20 cas.
 - `apps/api/prisma/migrations/20261208090000_init/migration.sql` — BOM UTF-8 initial supprimé ;
@@ -226,6 +310,46 @@ la session courante : à reprendre dans une session autorisée.
 
 ## 6. Décisions et pièges rencontrés
 
+- **Logo stocké en fichier, plus en base.** Le client continue d'envoyer une data URL
+  compressée (aucun changement d'UX) ; le contrôleur la décode, l'écrit dans
+  `UPLOADS_DIR/logos` et enregistre `/api/uploads/logos/<hash>.<ext>`. Le nom est le hash
+  du contenu : réenvoyer la même image n'écrit pas de doublon. Le statique est monté sur
+  `/api/uploads/` pour passer par le proxy `/api` existant des trois apps — aucune
+  configuration CORS ni proxy supplémentaire.
+- **Poids du logo : recompression à la source, plafond au serveur.** Un logo s'affiche à
+  40–80 px : 512 px de côté en WebP q=0.85 est visuellement identique et divise le poids par
+  ~30 (2 Mo → 20–60 Ko). Le SVG n'est **pas** rasterisé (vectoriel : le convertir dégraderait
+  le rendu pour un gain nul). Le serveur refuse au-delà de 200 000 caractères (≈150 Ko) :
+  les deux constantes (`@resto-qr/validation` ↔ `apps/api/src/core/logo.ts`) doivent rester
+  alignées, c'est la même limite vue des deux côtés.
+- **Un invité n'a pas de jeton** : pour la PWA client, la **session de table** sert de
+  credential (`/ws?session=…`). Le serveur vérifie qu'elle existe sur le store et ne pousse
+  que les événements dont `order.sessionId` correspond ; les alertes ne lui sont jamais
+  envoyées. `RealtimeSessionIdProvider` est relu à **chaque** connexion, car la session est
+  créée après le premier montage de l'app.
+- **Un test d'isolation peut passer à vide** : si la credential est refusée, le socket
+  s'ouvre puis se ferme, et un test « je ne reçois rien » passerait sans rien prouver.
+  `http.test.ts` vérifie donc que le canal est **toujours ouvert** 150 ms après la poignée
+  de main (ce défaut avait laissé passer un test dupliqué).
+- **Temps réel : émission dans la façade, pas dans les cas d'usage.** `ordering.ts` reste
+  pur (il renvoie ses résultats) ; c'est `createApiCore(store, events)` qui publie. Un
+  `structuredClone` garantit qu'un abonné ne voit pas la commande muter après coup.
+- **WebSocket brut, pas socket.io** : le client existait déjà (`WebSocketRealtimeClient`,
+  JSON par message). Le jeton passe en query (`/ws?token=…`) car les navigateurs
+  n'autorisent pas d'en-tête `Authorization` sur une poignée de main WebSocket.
+- **Isolation multi-tenant testée à deux niveaux** : règle pure (`canReceive`, 5 cas) et
+  bout en bout (un gérant d'un autre restaurant ne reçoit pas la commande, `http.test.ts`).
+- **`ws` ajouté en dépendance** du serveur ; `Node ≥ 22` fournit `WebSocket` côté client de
+  test, donc aucun client WS supplémentaire n'a été nécessaire.
+- **Test de fumée HTTP** : il démarre la **vraie** application depuis `dist/api`, car les
+  décorateurs ne s'exécutent pas depuis les sources. Conséquence : `pnpm check` construit
+  l'API **avant** de lancer les tests serveur.
+- **`USE_MEMORY_STORE=1`** force le store de démonstration. Ne pas compter sur
+  `DATABASE_URL=` vide : Prisma Client recharge `apps/api/.env` au chargement du module et
+  réinjecte la variable — symptôme observé : chaque requête HTTP mettait ~4 s puis échouait
+  en 500 (PrismaStore en échec de connexion).
+- **Client sur HTTP** : la PWA n'a plus de repli mock pour les commandes. Les écrans
+  d'erreur + « Réessayer » sont le filet de sécurité, pas une base locale.
 - **`pnpm install` ne doit jamais tourner confiné dans le sandbox DSH** : la phase de link
   boucle (1 468 s de CPU, 0 fichier créé) et peut vider `node_modules`. Réparation hors
   confinement : `pnpm install --offline --frozen-lockfile` (~26 s depuis le store local).

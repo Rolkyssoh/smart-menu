@@ -22,6 +22,7 @@ import type {
   PaymentRequest,
   PaymentScope,
   PlaceOrderPayload,
+  RealtimeEvent,
   RegisterDevicePayload,
   RestaurantProfile,
   Session,
@@ -33,9 +34,11 @@ import * as devicesApi from './devices.ts';
 import * as menuApi from './menu.ts';
 import * as orderingApi from './ordering.ts';
 import * as sessionsApi from './sessions.ts';
+import { NO_EVENTS, type EventPublisher } from './events.ts';
 import type { Store } from './store.ts';
 
 export { ApiError } from './errors.ts';
+export { createEventBus, NO_EVENTS, type EventBus, type EventPublisher } from './events.ts';
 export {
   MemoryStore,
   createMemoryStore,
@@ -96,8 +99,16 @@ export interface ApiCore {
   handleAlert(alertId: string): Promise<void>;
 }
 
-/** Branche le cœur métier sur un store : mémoire (tests/dev) ou Prisma (production). */
-export function createApiCore(store: Store): ApiCore {
+/**
+ * Branche le cœur métier sur un store (mémoire ou Prisma) et un bus d'événements.
+ *
+ * Les cas d'usage renvoient leurs résultats ; **c'est ici** qu'ils sont publiés sur le
+ * canal temps réel — `ordering.ts` reste ainsi pur et testable sans bus.
+ */
+export function createApiCore(store: Store, events: EventPublisher = NO_EVENTS): ApiCore {
+  /** Publie une copie : un abonné ne doit pas voir l'objet muter après coup. */
+  const publish = (event: RealtimeEvent): void => events.publish(structuredClone(event));
+
   return {
     getRestaurantProfile: (restaurantId) => menuApi.getProfile(store, restaurantId),
     getMenu: (restaurantId) => menuApi.getMenu(store, restaurantId),
@@ -112,22 +123,56 @@ export function createApiCore(store: Store): ApiCore {
     removeGuest: (sessionId, guestId) => sessionsApi.removeGuest(store, sessionId, guestId),
     closeSession: (sessionId) => sessionsApi.closeSession(store, sessionId),
 
-    placeOrder: (payload) => orderingApi.placeOrder(store, payload),
+    placeOrder: async (payload) => {
+      const order = await orderingApi.placeOrder(store, payload);
+      publish({ type: 'order_created', order });
+      return order;
+    },
     getOrder: (orderId) => orderingApi.getOrder(store, orderId),
     listOrders: (restaurantId) => orderingApi.listOrders(store, restaurantId),
-    updateOrderStatus: (restaurantId, orderId, payload) =>
-      orderingApi.updateOrderStatus(store, restaurantId, orderId, payload),
-    cancelOrder: (orderId) => orderingApi.cancelOrder(store, orderId),
-    approveOrder: (orderId) => orderingApi.approveOrder(store, orderId),
-    refuseOrder: (orderId, reason) => orderingApi.refuseOrder(store, orderId, reason),
-    markLineUnavailable: (restaurantId, orderId, lineId) =>
-      orderingApi.markLineUnavailable(store, restaurantId, orderId, lineId),
-    cancelUnavailableLine: (orderId, lineId) =>
-      orderingApi.cancelUnavailableLine(store, orderId, lineId),
+    updateOrderStatus: async (restaurantId, orderId, payload) => {
+      const order = await orderingApi.updateOrderStatus(store, restaurantId, orderId, payload);
+      publish({ type: 'order_updated', order });
+      return order;
+    },
+    cancelOrder: async (orderId) => {
+      const order = await orderingApi.cancelOrder(store, orderId);
+      publish({ type: 'order_updated', order });
+      return order;
+    },
+    approveOrder: async (orderId) => {
+      const order = await orderingApi.approveOrder(store, orderId);
+      publish({ type: 'order_updated', order });
+      return order;
+    },
+    refuseOrder: async (orderId, reason) => {
+      const order = await orderingApi.refuseOrder(store, orderId, reason);
+      publish({ type: 'order_updated', order });
+      return order;
+    },
+    markLineUnavailable: async (restaurantId, orderId, lineId) => {
+      const order = await orderingApi.markLineUnavailable(store, restaurantId, orderId, lineId);
+      publish({ type: 'order_updated', order });
+      return order;
+    },
+    cancelUnavailableLine: async (orderId, lineId) => {
+      const order = await orderingApi.cancelUnavailableLine(store, orderId, lineId);
+      publish({ type: 'order_updated', order });
+      return order;
+    },
 
     getBill: (sessionId, scope, guestId) => orderingApi.getBill(store, sessionId, scope, guestId),
-    requestPayment: (orderId, scope, mode, guestId) =>
-      orderingApi.requestPayment(store, orderId, scope, mode, guestId),
+    requestPayment: async (orderId, scope, mode, guestId) => {
+      const { request, alert } = await orderingApi.requestPayment(
+        store,
+        orderId,
+        scope,
+        mode,
+        guestId
+      );
+      publish({ type: 'alert_created', alert });
+      return request;
+    },
 
     registerDevice: (payload) => devicesApi.registerDevice(store, payload),
     getDevice: (deviceId) => devicesApi.getDevice(store, deviceId),
@@ -136,7 +181,11 @@ export function createApiCore(store: Store): ApiCore {
     removeFavorite: (deviceId, dishId) => devicesApi.removeFavorite(store, deviceId, dishId),
     listOrdersByDevice: (deviceId) => devicesApi.listOrdersByDevice(store, deviceId),
 
-    createAlert: (payload) => orderingApi.createAlert(store, payload),
+    createAlert: async (payload) => {
+      const alert = await orderingApi.createAlert(store, payload);
+      publish({ type: 'alert_created', alert });
+      return alert;
+    },
     listAlerts: (restaurantId) => orderingApi.listAlerts(store, restaurantId),
     handleAlert: (alertId) => orderingApi.handleAlert(store, alertId),
   };

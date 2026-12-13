@@ -19,6 +19,8 @@ import type {
   PaymentRequest,
   PaymentScope,
   PlaceOrderPayload,
+  /** Le contrat des événements temps réel vit dans `@resto-qr/types`. */
+  RealtimeEvent,
   Restaurant,
   RestaurantProfile,
   Session,
@@ -129,12 +131,10 @@ export interface ApiClient {
   listSubscriptions(): Promise<Subscription[]>;
 }
 
-/** Événements temps réel (WebSocket à terme). */
-export type RealtimeEvent =
-  | { type: 'order_created'; order: Order }
-  | { type: 'order_updated'; order: Order }
-  | { type: 'alert_created'; alert: Alert };
-
+/**
+ * Événements temps réel : le type est défini dans `@resto-qr/types` (contrat partagé,
+ * ré-exporté par ce package) — le serveur peut l'émettre sans dépendre du client.
+ */
 export interface RealtimeClient {
   /** Retourne une fonction de désabonnement. */
   subscribe(listener: (event: RealtimeEvent) => void): () => void;
@@ -143,12 +143,21 @@ export interface RealtimeClient {
 
 export type ApiMode = 'mock' | 'http';
 
+/**
+ * Credential du client QR anonyme : l'identifiant de sa session de table.
+ * Relu à **chaque** connexion, car la session est créée après le premier montage.
+ */
+export type RealtimeSessionIdProvider = () => string | null | undefined;
+
 export function createApiClient(mode: ApiMode = 'mock'): ApiClient {
   if (mode === 'http') return new HttpApiClient();
   return getMockApiClient();
 }
 
-export function createRealtimeClient(mode: ApiMode = 'mock'): RealtimeClient {
-  if (mode === 'http') return new WebSocketRealtimeClient();
+export function createRealtimeClient(
+  mode: ApiMode = 'mock',
+  getSessionId?: RealtimeSessionIdProvider
+): RealtimeClient {
+  if (mode === 'http') return new WebSocketRealtimeClient(getSessionId);
   return getMockRealtimeClient();
 }

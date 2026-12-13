@@ -268,7 +268,21 @@ run({ id: 'unit', label: 'tests unitaires client (TDD)' }, () => {
   return { status: 'PASS', detail: 'backlog + tests unitaires client' };
 });
 
-// 7. tests du serveur (TDD) ------------------------------------------------
+// 7. build du serveur Nest (AVANT les tests HTTP : ils chargent dist/api) ---
+run({ id: 'api-build', label: 'build API Nest (tsc → dist/api)' }, () => {
+  const tsc = nodeBin('typescript/bin/tsc');
+  const apiDir = join(ROOT, 'apps', 'api');
+  const r = spawn(NODE, [tsc, '-p', join(apiDir, 'tsconfig.build.json')], apiDir);
+  if (r.status !== 0) {
+    return {
+      status: 'FAIL',
+      detail: "compilation de l'API en échec → voir les erreurs ci-dessus (décorateurs, imports .ts)",
+    };
+  }
+  return { status: 'PASS', detail: 'dist/api' };
+});
+
+// 8. tests du serveur (TDD + test de fumée HTTP) ---------------------------
 run({ id: 'api', label: 'tests serveur (apps/api)' }, () => {
   const testsDir = join(ROOT, 'apps', 'api', 'tests');
   const runner = join(testsDir, 'run.ts');
@@ -293,21 +307,7 @@ run({ id: 'api', label: 'tests serveur (apps/api)' }, () => {
       detail: 'un comportement serveur attendu est cassé → voir les assertions ci-dessus',
     };
   }
-  return { status: 'PASS', detail: 'menu, sessions, commandes, addition, alertes' };
-});
-
-// 8. build du serveur Nest ------------------------------------------------
-run({ id: 'api-build', label: 'build API Nest (tsc → dist/api)' }, () => {
-  const tsc = nodeBin('typescript/bin/tsc');
-  const apiDir = join(ROOT, 'apps', 'api');
-  const r = spawn(NODE, [tsc, '-p', join(apiDir, 'tsconfig.build.json')], apiDir);
-  if (r.status !== 0) {
-    return {
-      status: 'FAIL',
-      detail: "compilation de l'API en échec → voir les erreurs ci-dessus (décorateurs, imports .ts)",
-    };
-  }
-  return { status: 'PASS', detail: 'dist/api' };
+  return { status: 'PASS', detail: 'cœur, auth, devices, seed et fumée HTTP' };
 });
 
 // 9. build -----------------------------------------------------------------

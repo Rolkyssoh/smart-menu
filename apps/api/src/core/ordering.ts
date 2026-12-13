@@ -258,13 +258,20 @@ export async function getBill(
  * Demande de paiement : crée un `PaymentRequest` et l'alerte correspondante côté
  * restaurant. En mode sans table, l'alerte est identifiée par le numéro de commande.
  */
+/**
+ * Demande de paiement : crée un `PaymentRequest` et l'alerte correspondante côté
+ * restaurant. En mode sans table, l'alerte est identifiée par le numéro de commande.
+ *
+ * Renvoie l'alerte en plus de la demande : la façade la publie sur le canal temps réel
+ * (le cas d'usage, lui, ne connaît pas le bus).
+ */
 export async function requestPayment(
   store: Store,
   orderId: string,
   scope: PaymentScope,
   mode: PaymentMode,
   guestId?: string
-): Promise<PaymentRequest> {
+): Promise<{ request: PaymentRequest; alert: Alert }> {
   const order = await requireOrder(store, orderId);
 
   const request: PaymentRequest = {
@@ -279,7 +286,7 @@ export async function requestPayment(
   };
   await store.createPaymentRequest(request);
 
-  await store.createAlert({
+  const alert: Alert = {
     id: newId('alert'),
     restaurantId: order.restaurantId,
     type: 'payment_request',
@@ -289,9 +296,10 @@ export async function requestPayment(
     mode,
     createdAt: nowIso(),
     handled: false,
-  });
+  };
+  await store.createAlert(alert);
 
-  return request;
+  return { request, alert };
 }
 
 // ---------------------------------------------------------------------------

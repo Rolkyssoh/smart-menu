@@ -18,8 +18,9 @@ import type {
   RestaurantProfile,
   Session,
 } from '@resto-qr/types';
-import { api, brandingApi, RESTAURANT_ID, TABLE_ID } from './api';
-import { firstAvailableProfile } from './services/branding';
+import { api, RESTAURANT_ID, TABLE_ID } from './api';
+import { loadRestaurantProfile } from './services/branding';
+import { setRealtimeSession } from './services/realtime-session';
 import { getOrCreateDeviceId, resolveDeviceIdentity } from './services/device';
 import { alertTarget } from './services/alerts';
 import { canRequestBill } from './services/bill';
@@ -119,14 +120,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [restaurantProfile, setRestaurantProfile] = useState<RestaurantProfile | null>(null);
   const sessionStarted = useRef(false);
 
-  // Identité visuelle du restaurant (logo enregistré par l'admin) : l'API réelle est
-  // interrogée en premier, le mock sert de repli. Un échec total laisse l'emblème.
+  // Identité visuelle du restaurant (logo enregistré par l'admin), lue sur l'API.
+  // Un échec laisse l'emblème par défaut, sans bloquer le chargement.
   useEffect(() => {
     let active = true;
-    void firstAvailableProfile([
-      () => brandingApi.getRestaurantProfile(RESTAURANT_ID),
-      () => api.getRestaurantProfile(RESTAURANT_ID),
-    ]).then((profile) => {
+    void loadRestaurantProfile(() => api.getRestaurantProfile(RESTAURANT_ID)).then((profile) => {
       if (active) setRestaurantProfile(profile);
     });
     return () => {
@@ -137,6 +135,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const startSession = useCallback(async () => {
     const s = await api.createSession(RESTAURANT_ID, TABLE_ID);
     setSession(s);
+    // Credential du canal temps réel : le client QR est anonyme, sa session l'identifie.
+    setRealtimeSession(s.id);
     setActiveGuestId(s.guests[0]?.id ?? null);
   }, []);
 
