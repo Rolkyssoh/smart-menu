@@ -13,6 +13,7 @@ import {
   TrashIcon,
 } from '../components/Icons';
 import { cartTotals, itemLineTotal, useApp } from '../store';
+import { dishImageSource } from '../services/dish-image';
 
 /** Vignettes carrées (sans cœur) extraites de la maquette. */
 const thumbPhotos: Record<string, string> = {
@@ -105,19 +106,17 @@ export function CartPage() {
                   subtitleParts.push(`Sans ${it.removedIngredients.join(', ').toLowerCase()}`);
                 if (addedNames) subtitleParts.push(`+ ${addedNames}`);
                 if (it.note) subtitleParts.push(`« ${it.note} »`);
+                const image = dishImageSource(it.dish, thumbPhotos);
 
                 return (
                   <li key={i} className="flex items-start gap-4 py-4">
-                    {thumbPhotos[it.dish.id] ? (
+                    {image.kind === 'placeholder' ? (
+                      <DishVisual dish={it.dish} className="h-20 w-20 shrink-0 rounded-xl" />
+                    ) : (
                       <img
-                        src={thumbPhotos[it.dish.id]}
+                        src={image.src}
                         alt={it.dish.name.fr}
                         className="h-20 w-20 shrink-0 rounded-xl object-cover"
-                      />
-                    ) : (
-                      <DishVisual
-                        dish={{ ...it.dish, photoUrl: undefined }}
-                        className="h-20 w-20 shrink-0 rounded-xl"
                       />
                     )}
                     <div className="min-w-0 flex-1">

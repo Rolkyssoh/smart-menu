@@ -11,6 +11,7 @@ import {
   optionalIngredients,
   removableIngredients,
 } from '../services/dish';
+import { dishImageSource } from '../services/dish-image';
 import { isMenuUpdated } from '../services/menu';
 import {
   ArrowLeftIcon,
@@ -98,7 +99,7 @@ export function DishPage() {
   const removable = removableIngredients(dish);
   const optional = optionalIngredients(dish);
   const allergens = dishAllergens(dish);
-  const photo = detailPhotos[dish.id] ?? dish.photoUrl;
+  const image = dishImageSource(dish, detailPhotos);
 
   const lineTotal =
     itemUnitPrice({
@@ -130,14 +131,14 @@ export function DishPage() {
       {/* Photo pleine largeur + boutons réels retour (gauche) et favori (droite),
           positionnés sur les icônes de la maquette. */}
       <div className="relative">
-        {photo ? (
+        {image.kind === 'placeholder' ? (
+          <DishVisual dish={dish} className="aspect-[368/218] w-full" />
+        ) : (
           <img
-            src={photo}
+            src={image.src}
             alt={dish.name.fr}
             className="aspect-[368/218] w-full object-cover"
           />
-        ) : (
-          <DishVisual dish={dish} className="aspect-[368/218] w-full" />
         )}
 
         {/* Retour */}

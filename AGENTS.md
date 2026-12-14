@@ -186,6 +186,11 @@ Codes de sortie de `pnpm check` :
   bascules réversibles (favori, disponibilité d'un plat, langue) ne demandent pas de
   confirmation. Le dialogue a `role="alertdialog"`, focus initial sur « Annuler », Échap
   et clic sur le fond ferment.
+- **Image d'un plat : la photo du gérant d'abord.** Règle unique `dishImageSource`
+  (`apps/client/src/services/dish-image.ts`) : `dish.photoUrl` (photo uploadée ou URL) →
+  vignette de démo connue (`thumbPhotos`/`detailPhotos`) → dégradé + pictogramme. Utilisée
+  par le panier et la fiche plat ; le menu passe par `DishVisual`, même priorité. Ne pas
+  refaire de cas spécial qui masque `photoUrl` (le panier le faisait).
 - **Images (logo, photo de plat) : recompressées, puis stockées en fichier — jamais en
   base.** La compression est partagée dans `@resto-qr/ui` (`src/image.ts` :
   `compressImageFile` 512 px WebP q=0.85, SVG intact, `fitWithin`, `formatBytes`) ; le
