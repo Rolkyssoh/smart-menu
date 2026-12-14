@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from '@resto-qr/i18n';
-import { restaurantAccessUrl } from '@resto-qr/config';
+import { restaurantAccessUrl, restaurantQrPath } from '@resto-qr/config';
 import { Badge, Card, PasswordInput, RestaurantLogo, Spinner, useConfirm } from '@resto-qr/ui';
 import type { CreateRestaurantPayload, Currency, Restaurant, UpdateRestaurantPayload, User } from '@resto-qr/types';
 import { api } from '../api';
@@ -407,13 +407,13 @@ export function Restaurants() {
                     {restaurant.currency}
                   </p>
                   <a
-                    href={`/api/restaurants/${restaurant.slug}/qr.svg`}
+                    href={restaurantQrPath(restaurant.slug)}
                     download={`qr-${restaurant.slug}.svg`}
                     title={t('admin.qrCode')}
                     className="mt-1 inline-flex items-center gap-2 text-xs font-normal text-slate-500 underline"
                   >
                     <img
-                      src={`/api/restaurants/${restaurant.slug}/qr.svg`}
+                      src={restaurantQrPath(restaurant.slug)}
                       alt={t('admin.qrCode')}
                       className="h-9 w-9 rounded border border-slate-200 bg-white"
                     />

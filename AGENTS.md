@@ -159,8 +159,13 @@ Codes de sortie de `pnpm check` :
   `restaurantAccessUrl`, `parseQrTarget`) ; l'ancien format `?resto=<id>` reste relu.
   Côté serveur, `requireRestaurant` accepte **id ou slug** et les cas d'usage publics
   (profil, menu, session, alerte) enregistrent l'id **réel** ; les routes du personnel
-  restent en id. QR : `GET /api/restaurants/:ref/qr.svg[?table=<tableId>]` (SVG, base
-  `CLIENT_URL` sinon domaine de production — un QR est fait pour être imprimé).
+  restent en id. QR : `GET /api/restaurants/:ref/qr.svg[?table=<tableId>&base=<url>]` (SVG).
+  La base encodée est **l'adresse courante** : lien et QR utilisent `currentClientBase()`
+  (`VITE_CLIENT_URL` → en dev `http://<hôte de la page>:5173/` → origine courante en prod),
+  et l'écran la transmet par `?base=` (`restaurantQrPath`) ; le serveur refuse une base
+  non http(s) (`400 qr_base_invalid`) et retombe sur `CLIENT_URL`/domaine de production
+  sans `?base=`. Un QR scanné depuis un téléphone exige d'ouvrir l'admin/le terminal par
+  l'IP du réseau local (pas `localhost`).
 - **Temps réel = WebSocket brut, pas socket.io.** Événements : `order_created`,
   `order_updated`, `alert_created`, `menu_updated { restaurantId }` (signal « recharge le
   menu », sans diff). Deux credentials : `/ws?token=<jeton>` (personnel, vérifié par

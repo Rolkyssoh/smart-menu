@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from '@resto-qr/i18n';
-import { restaurantAccessUrl } from '@resto-qr/config';
+import { restaurantAccessUrl, restaurantQrPath } from '@resto-qr/config';
 import { PasswordInput, Spinner } from '@resto-qr/ui';
 import type { Dish, Table as TableType, User } from '@resto-qr/types';
 import { api, realtime } from '../api';
@@ -138,13 +138,13 @@ export function Manage() {
             </a>
             <p className="mt-1 text-xs text-muted">{t('restaurant.clientAccessHint')}</p>
             <a
-              href={`/api/restaurants/${restaurantRef}/qr.svg`}
+              href={restaurantQrPath(restaurantRef)}
               download={`qr-${restaurantRef}.svg`}
               title={t('restaurant.qrCode')}
               className="mt-3 inline-flex items-center gap-3 rounded-xl border border-tan p-2 text-xs font-semibold text-ink"
             >
               <img
-                src={`/api/restaurants/${restaurantRef}/qr.svg`}
+                src={restaurantQrPath(restaurantRef)}
                 alt={t('restaurant.qrCode')}
                 className="h-16 w-16 rounded bg-white"
               />
@@ -187,7 +187,7 @@ export function Manage() {
               <p className="text-[0.65rem] text-muted">{t('restaurant.table')}</p>
               {restaurantRef && (
                 <a
-                  href={`/api/restaurants/${restaurantRef}/qr.svg?table=${tb.id}`}
+                  href={restaurantQrPath(restaurantRef, { tableId: tb.id })}
                   download={`qr-${restaurantRef}-table-${tb.number}.svg`}
                   title={t('restaurant.qrCode')}
                   className="mt-1 inline-block text-[0.65rem] font-semibold text-forest underline"

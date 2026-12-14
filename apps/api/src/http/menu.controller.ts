@@ -73,13 +73,16 @@ export class MenuController {
    * Image QR d'accès (SVG, imprimable) — contenu : l'URL publique `/r/<slug>`.
    * Accepte l'id ou le slug en paramètre ; encode toujours le **slug** (URL canonique).
    * `?table=<tableId>` produit le QR de la table (vérifiée dans ce restaurant).
+   * `?base=<url>` est l'adresse **courante** de la PWA client (transmise par l'écran qui
+   * affiche le QR) : le QR suit ainsi l'adresse locale ou déployée.
    */
   @Get('qr.svg')
   @Header('Content-Type', 'image/svg+xml; charset=utf-8')
   @Header('Cache-Control', 'public, max-age=3600')
   async qr(
     @Param('restaurantId') restaurantId: string,
-    @Query('table') tableId?: string
+    @Query('table') tableId?: string,
+    @Query('base') base?: string
   ): Promise<string> {
     const profile = await this.core.getRestaurantProfile(restaurantId);
     if (tableId) {
@@ -88,7 +91,7 @@ export class MenuController {
         throw badRequest(`Table inconnue : ${tableId}`);
       }
     }
-    return renderQrSvg(profile.slug, tableId);
+    return renderQrSvg(profile.slug, tableId, base);
   }
 
   @Patch('dishes/:dishId/availability')

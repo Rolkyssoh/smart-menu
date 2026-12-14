@@ -108,7 +108,9 @@ restaurant, sans rechargement de page.
 Chaque restaurant a une **URL publique unique** : `https://app.resto-qr.ma/r/<slug>`
 (`?table=<id>` pour un QR de table). Le slug est unique et validé ; l'API résout id ou
 slug. L'admin et le terminal affichent le lien et téléchargent l'image QR (SVG) servie par
-`GET /api/restaurants/:ref/qr.svg`.
+`GET /api/restaurants/:ref/qr.svg?base=<adresse courante>` : le QR encode **toujours**
+l'adresse depuis laquelle vous travaillez (localhost, IP du réseau local ou domaine
+déployé) — `VITE_CLIENT_URL` permet de forcer une base.
 
 Toute **action destructive** (suppression d'un élément de menu, archivage, désactivation
 d'un compte, annulation d'une commande, vidage du panier…) demande une confirmation dans

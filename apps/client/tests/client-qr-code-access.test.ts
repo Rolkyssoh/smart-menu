@@ -9,7 +9,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { DEFAULT_QR_BASE, buildQrUrl, parseQrTarget, restaurantAccessUrl } from '../src/services/qr.ts';
+import {
+  DEFAULT_QR_BASE,
+  buildQrUrl,
+  currentClientBase,
+  parseQrTarget,
+  restaurantAccessUrl,
+  restaurantQrPath,
+} from '../src/services/qr.ts';
 
 test('URL canonique : /r/<slug> + table', () => {
   assert.deepEqual(parseQrTarget('https://app.resto-qr.ma/r/dar-zitoun?table=table_8'), {
@@ -79,4 +86,35 @@ test("l'URL d'accès d'un restaurant est affichée sans table (gérant et admin)
   assert.equal(url, `${DEFAULT_QR_BASE}r/dar-zitoun`);
   assert.ok(!url.includes('table='), 'aucune table dans l’URL d’accès du restaurant');
   assert.deepEqual(parseQrTarget(url), { restaurant: 'dar-zitoun' });
+});
+
+test('sans navigateur (tests Node), la base courante est le domaine de production', () => {
+  assert.equal(currentClientBase(), DEFAULT_QR_BASE);
+  assert.equal(buildQrUrl({ restaurant: 'dar-zitoun' }), `${DEFAULT_QR_BASE}r/dar-zitoun`);
+});
+
+test('une base explicite (locale ou déployée) est utilisée pour le lien', () => {
+  const url = restaurantAccessUrl('dar-zitoun', 'http://localhost:5173/');
+
+  assert.equal(url, 'http://localhost:5173/r/dar-zitoun');
+  assert.deepEqual(parseQrTarget(url), { restaurant: 'dar-zitoun' });
+});
+
+test('le QR est demandé avec la base courante : lien et image encodent la même adresse', () => {
+  assert.equal(
+    restaurantQrPath('dar-zitoun', { base: 'http://localhost:5173/' }),
+    '/api/restaurants/dar-zitoun/qr.svg?base=http%3A%2F%2Flocalhost%3A5173%2F'
+  );
+
+  assert.equal(
+    restaurantQrPath('dar-zitoun', { base: 'http://192.168.1.20:5173/', tableId: 'table_8' }),
+    '/api/restaurants/dar-zitoun/qr.svg?base=http%3A%2F%2F192.168.1.20%3A5173%2F&table=table_8'
+  );
+
+  const parsed = new URL(restaurantQrPath('dar-zitoun', { base: 'http://localhost:5173/' }), 'http://x');
+  assert.equal(
+    restaurantAccessUrl('dar-zitoun', parsed.searchParams.get('base') ?? ''),
+    'http://localhost:5173/r/dar-zitoun',
+    'la base transmise au QR est celle du lien affiché'
+  );
 });

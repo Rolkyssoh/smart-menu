@@ -2,7 +2,7 @@
 
 > Fichier **vivant** : réécrit à la fin de chaque session de travail (humain ou agent).
 > Une nouvelle session le lit **avant** de toucher au code.
-> Dernière mise à jour : **2026-12-14 12:10** par **agent DSH (session harnais)**.
+> Dernière mise à jour : **2026-12-14 12:40** par **agent DSH (session harnais)**.
 
 ## 1. État vérifié (la preuve, pas l'impression)
 
@@ -20,13 +20,13 @@ RÉSULTAT : INCOMPLETE  (≈55 s)
   ✓ validation Zod des formulaires                 PASS   (8)
   ✓ tests unitaires admin                          PASS   (9)
   ✓ tests unitaires restaurant                     PASS   (4)
-  ✓ tests unitaires client (TDD)                   PASS   (127)
+  ✓ tests unitaires client (TDD)                   PASS   (130)
   ✓ build API Nest (tsc → dist/api)                PASS
-  ✓ tests serveur (apps/api)                       PASS   (127)
+  ✓ tests serveur (apps/api)                       PASS   (133)
   ⚠ build (vite build x3)                          BLOCKED
 ```
 
-**335 tests.** L'ordre est volontaire : le build de l'API précède les tests serveur, car
+**344 tests.** L'ordre est volontaire : le build de l'API précède les tests serveur, car
 le test de fumée HTTP démarre la **vraie** application depuis `dist/api` (décorateurs).
 
 Serveur HTTP **exécuté** contre PostgreSQL (base `smart_menu`, migrée puis seedée) :
@@ -51,6 +51,7 @@ de test a été arrêté après vérification.
 
 | Fonctionnalité | Preuve exécutable | Statut |
 |---|---|---|
+| **Le QR suit l'adresse courante** : `currentClientBase()` (config) — `VITE_CLIENT_URL`, sinon en dev `http://<hôte courant>:5173/`, sinon l'origine courante ; lien affiché **et** QR utilisent cette base ; l'écran transmet `?base=` au serveur (`restaurantQrPath`), qui la valide (http/https) et l'encode | `qr.test.ts` (+4 : base locale, normalisation, base invalide 400 `qr_base_invalid`, deux bases → deux SVG) ; `http.test.ts` (+2 : `?base=` accepté et QR local ≠ QR prod, base invalide 400) ; client `client-qr-code-access.test.ts` (+3 : base sans navigateur, base explicite, lien ↔ base transmise au QR) — total **344** | **done** |
 | **Pop-up de confirmation pour toutes les actions destructives** : `ConfirmDialog` + `useConfirm()` partagés dans `@resto-qr/ui` ; plus aucun `window.confirm` ; couvre les suppressions qui n'en avaient pas | Inventaire : client (vider le panier, retirer une ligne à quantité 1, retirer un convive, annuler une commande, retirer une ligne indisponible), terminal (supprimer catégorie/plat/ingrédient, refuser une commande), admin (archiver un restaurant, désactiver un compte) ; typecheck 11/11 + lint ; **rendu non exercé en navigateur** | **done** |
 | **Temps réel du menu** : toute écriture (catégorie, plat, disponibilité, ingrédient) publie `menu_updated { restaurantId }` ; le client (menu + fiche plat) et le terminal (Menu + Gestion) rechargent en direct ; un invité le reçoit pour **son** restaurant, les autres restaurants rien | `events.test.ts` (+4 : catégorie, dispo/plats/ingrédients, slug → id réel, mutation refusée = silence), `realtime-access.test.ts` (invité : menu de son restaurant, pas d'un autre), `http.test.ts` (WS : client + personnel prévenus, autre restaurant isolé), client `isMenuUpdated` (+2) — total **335** | **done** |
 | **Créer un ingrédient depuis le formulaire de plat** : bouton « Ajouter un ingrédient » dans le formulaire de plat, qui ouvre **le même** formulaire d'ingrédient (`IngredientForm` partagé), l'enregistre, se referme et **sélectionne** l'ingrédient créé | `apps/restaurant/tests/menu-form.test.ts` (4 cas : ajout, pas de doublon, ordre/source intacte, cocher/décocher) — suite restaurant **4/4** (nouvelle étape du `pnpm check`) ; **non exercé en navigateur** | **done** |
@@ -101,6 +102,14 @@ calcul de prix n'y est réécrit, aucun framework n'est requis pour le tester.
 
 ## 3. Ce qui est cassé, incomplet ou bloqué
 
+- **QR « local » sur un téléphone** : la base suit l'hôte de la page courante. Si
+  l'admin/le terminal est ouvert via `http://localhost:5175`, le QR pointe vers
+  `http://localhost:5173` — scannable seulement depuis la même machine. Pour un
+  téléphone, ouvrir l'admin/le terminal par l'IP du réseau local
+  (`http://192.168.x.x:5175`) : le QR utilise alors `http://192.168.x.x:5173`.
+  `VITE_CLIENT_URL` reste l'override explicite.
+- **Un QR déjà téléchargé/imprimé avant ce changement** garde l'ancienne adresse
+  (`https://app.resto-qr.ma/r/…`) : il faut le régénérer.
 - **Pop-up de confirmation non exercé en navigateur** (build Vite bloqué) : le composant
   `ConfirmDialog`/`useConfirm` est typé et linté, mais le rendu, le focus et les clics
   (Échap, fond, Annuler/Confirmer) restent à vérifier visuellement.
@@ -160,6 +169,18 @@ avec une vraie base PostgreSQL pour `PrismaStore`) sur une machine normale — e
 
 ## 5. Fichiers / contrats touchés (session courante)
 
+- `packages/config/src/index.ts` — `currentClientBase()` (base courante :
+  `VITE_CLIENT_URL` → dev `http://<hôte>:5173/` → origine courante) ; `buildQrUrl` /
+  `restaurantAccessUrl` par défaut sur cette base ; `restaurantQrPath()` (chemin
+  `/api/restaurants/:ref/qr.svg?base=…&table=…`).
+- `apps/api/src/http/qr.ts` — `resolveQrBase` (`?base=` validé http/https, sinon
+  `CLIENT_URL` / domaine de production) ; `qrAccessUrl`/`renderQrSvg` prennent la base ;
+  `apps/api/src/http/menu.controller.ts` — route `qr.svg?base=…`.
+- `apps/admin/src/pages/Restaurants.tsx`, `apps/restaurant/src/pages/Manage.tsx` — QR
+  (restaurant + table) via `restaurantQrPath`.
+- Tests : `apps/api/tests/qr.test.ts` (+4), `http.test.ts` (+2),
+  `apps/client/tests/client-qr-code-access.test.ts` (+3) ; `apps/client/src/services/qr.ts`
+  ré-exporte `currentClientBase`/`restaurantQrPath`.
 - `packages/ui/src/confirm.tsx` — **nouveau** : `ConfirmDialog` (`role="alertdialog"`,
   `aria-modal`, focus sur « Annuler », Échap/clic sur le fond) + `useConfirm()` ;
   exporté par `packages/ui/src/index.ts`.
@@ -441,6 +462,11 @@ avec une vraie base PostgreSQL pour `PrismaStore`) sur une machine normale — e
 
 ## 6. Décisions et pièges rencontrés
 
+- **Le QR encode l'adresse courante, pas un domaine en dur.** L'écran (admin/terminal)
+  calcule `currentClientBase()` (dev : même hôte, port client 5173 ; prod : origine
+  courante ; override `VITE_CLIENT_URL`) et transmet `?base=` à `/qr.svg`, qui valide
+  http/https et encode exactement la même base que le lien affiché. Le serveur garde
+  `CLIENT_URL`/domaine de production comme repli pour un appel direct sans `?base=`.
 - **Un pop-up unique pour toutes les actions destructives** : `ConfirmDialog` + `useConfirm`
   dans `@resto-qr/ui`, jamais `window.confirm`. Focus initial sur « Annuler », Échap et clic
   sur le fond ferment, bouton de confirmation rouge (`tone="danger"`). Les bascules

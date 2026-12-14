@@ -531,6 +531,32 @@ test('le QR d’une table existante est servi', async () => {
   assert.equal(response.status, 200);
 });
 
+test('le QR suit la base courante transmise par l’écran (?base=)', async () => {
+  const localBase = 'http://localhost:5173/';
+  const local = await get(
+    `/api/restaurants/dar-zitoun/qr.svg?base=${encodeURIComponent(localBase)}`
+  );
+  assert.equal(local.status, 200);
+  const localSvg = await local.text();
+  assert.match(localSvg, /<svg[\s>]/);
+
+  // Le QR local n'encode pas le domaine de production : un autre contenu.
+  const productionSvg = await (await get('/api/restaurants/dar-zitoun/qr.svg')).text();
+  assert.notEqual(localSvg, productionSvg, 'le QR local diffère du QR de production');
+
+  // Table + base : le QR de table accepte aussi la base.
+  const table = await get(
+    `/api/restaurants/dar-zitoun/qr.svg?base=${encodeURIComponent(localBase)}&table=table_1`
+  );
+  assert.equal(table.status, 200);
+});
+
+test('une base de QR invalide est refusée (400 qr_base_invalid)', async () => {
+  const response = await get('/api/restaurants/dar-zitoun/qr.svg?base=ftp%3A%2F%2Fexample.test%2F');
+  assert.equal(response.status, 400);
+  assert.equal(((await response.json()) as { code?: string }).code, 'qr_base_invalid');
+});
+
 // ---------------------------------------------------------------------------
 // Menu — CRUD réservé au gérant du restaurant
 // ---------------------------------------------------------------------------
