@@ -2,7 +2,7 @@
 
 > Fichier **vivant** : réécrit à la fin de chaque session de travail (humain ou agent).
 > Une nouvelle session le lit **avant** de toucher au code.
-> Dernière mise à jour : **2026-12-14 10:05** par **agent DSH (session harnais)**.
+> Dernière mise à jour : **2026-12-14 10:55** par **agent DSH (session harnais)**.
 
 ## 1. État vérifié (la preuve, pas l'impression)
 
@@ -21,11 +21,11 @@ RÉSULTAT : GREEN  (≈40 s)
   ✓ tests unitaires admin                          PASS   (4)
   ✓ tests unitaires client (TDD)                   PASS   (118)
   ✓ build API Nest (tsc → dist/api)                PASS
-  ✓ tests serveur (apps/api)                       PASS   (117)
+  ✓ tests serveur (apps/api)                       PASS   (119)
   ✓ build (vite build x3)                          PASS (3/3 apps)
 ```
 
-**315 tests.** L'ordre est volontaire : le build de l'API précède les tests serveur, car
+**321 tests.** L'ordre est volontaire : le build de l'API précède les tests serveur, car
 le test de fumée HTTP démarre la **vraie** application depuis `dist/api` (décorateurs).
 
 Serveur HTTP **exécuté** contre PostgreSQL (base `smart_menu`, migrée puis seedée) :
@@ -50,6 +50,7 @@ de test a été arrêté après vérification.
 
 | Fonctionnalité | Preuve exécutable | Statut |
 |---|---|---|
+| **4 catégories de base dans tout menu** (Entrées, Plats, Boissons, Desserts — `BASE_CATEGORIES` du domaine) : créées à l'ouverture d'un restaurant (`AuthCore.createRestaurant`), menu de démo aligné (thé à la menthe → Boissons), client : icône retrouvée par id **ou** par libellé FR (`categoryIconKey`) | `auth.test.ts` (création → 4 catégories, démo intacte), `api-core.test.ts` / `menu-admin.test.ts` / `seed-data.test.ts` mis à jour, `http.test.ts` (« restaurant neuf démarre avec les 4 catégories, menu vide »), `tests/domain.test.ts` (+1), `client-menu-browsing.test.ts` (+3) — suite API **119/119**, total **321** | **done** |
 | **CRUD du menu côté serveur** (catégories, plats, ingrédients) : routes `manager` (`POST/PATCH/DELETE categories`, `POST/PATCH/DELETE dishes`, `GET/POST/PATCH/DELETE ingredients`), validations (nom FR obligatoire, prix ≥ 0 arrondi, position entière, allergènes, photoUrl, `ingredientIds`), catégorie non vide protégée (409), plat commandé protégé (409), isolation multi-tenant | `apps/api/tests/menu-admin.test.ts` (17 cas in-process) + `http.test.ts` (+4 : gérant crée ingrédient/catégorie/plat, serveur non gérant → 403, autre restaurant → 403, catégorie non vide 409 + ingrédient retiré du plat) — suite API **117/117** | **done** |
 | **`MemoryStore` multi-restaurant** : menus et catalogues d'ingrédients indexés par restaurant (un restaurant créé depuis l'admin démarre avec un menu vide) | régression révélée par les tests HTTP (menu d'un 2e restaurant vide) ; suite API 117/117 | **done** |
 | **api-client : les 10 méthodes de CRUD menu** (HTTP, mock, MSW), validations et messages alignés sur le serveur ; `deleteDish` mock refuse un plat commandé, favoris nettoyés seulement si suppression autorisée | `tests/smoke.test.ts` : **39 cas** (14 nouveaux) ; `tsc -p packages/api-client` OK | **done** |
@@ -95,6 +96,10 @@ calcul de prix n'y est réécrit, aucun framework n'est requis pour le tester.
 
 ## 3. Ce qui est cassé, incomplet ou bloqué
 
+- **Restaurants déjà en base sans catégories de base** : la création provisionne désormais
+  les 4 catégories, et `pnpm db:seed` recrée le menu de démo avec elles. Un restaurant créé
+  **avant** ce changement (ou une base non re-seedée) garde son menu tel quel : relancer
+  `pnpm db:seed` en dev, ou recréer/ajouter les catégories.
 - **CRUD menu non exercé contre PostgreSQL** : `PrismaStore` implémente les nouvelles
   méthodes (typecheckées, `dist/api` construit) mais aucune base n'a été lancée ici ; à
   valider avec `docker compose up -d` + `pnpm db:migrate` (liens plat↔ingrédient
@@ -136,6 +141,16 @@ avec une vraie base PostgreSQL pour `PrismaStore`) sur une machine normale — e
 
 ## 5. Fichiers / contrats touchés (session courante)
 
+- `packages/domain/src/index.ts` — `BASE_CATEGORIES` (Entrées 1, Plats 2, Boissons 3,
+  Desserts 4, libellés FR/EN/AR/ES) ; `apps/api/src/core/menu.ts` — `seedBaseCategories` ;
+  `apps/api/src/core/auth.ts` — appel à la création d'un restaurant ; `apps/api/src/seed.ts`
+  — menu de démo aligné (thé à la menthe → Boissons) ; `packages/api-client/src/mock.ts` —
+  ordre Boissons 3 / Desserts 4.
+- `apps/client/src/services/menu.ts` — `categoryIconKey` (icône par id **ou** libellé FR) ;
+  `apps/client/src/pages/Menu.tsx` — utilisation pour les filtres.
+- Tests : `auth.test.ts` (+1), `api-core.test.ts`, `menu-admin.test.ts`,
+  `seed-data.test.ts`, `http.test.ts` (+1 « restaurant neuf »), `tests/domain.test.ts` (+1),
+  `client-menu-browsing.test.ts` (+3).
 - `packages/types/src/index.ts` — payloads d'écriture du menu (`CategoryWritePayload`,
   `DishWritePayload`, `IngredientWritePayload` + `Update*`) ; `CreateDishPayload` (ancien,
   inutilisé) retiré.
@@ -364,6 +379,12 @@ avec une vraie base PostgreSQL pour `PrismaStore`) sur une machine normale — e
 
 ## 6. Décisions et pièges rencontrés
 
+- **Catégories de base = point de départ, pas liste fermée.** Les 4 catégories (Entrées,
+  Plats, Boissons, Desserts) sont créées à l'ouverture de chaque restaurant depuis
+  `BASE_CATEGORIES` (domaine) ; le gérant peut ensuite les renommer, les déplacer, les
+  supprimer ou en ajouter. Le client affiche les catégories du menu comme filtres sous la
+  recherche ; pour que les icônes de base marchent aussi sur les restaurants créés depuis
+  l'admin (ids `category_…` générés), `categoryIconKey` retombe sur le libellé FR.
 - **Menu : le CRUD est un contrat partagé, pas une affaire d'UI.** Les payloads vivent dans
   `@resto-qr/types`, les règles dans `apps/api/src/core/menu.ts`, et le mock rejoue les
   mêmes validations et messages pour que le client voie le même comportement en mock et en

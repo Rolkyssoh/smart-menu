@@ -110,8 +110,8 @@ const ingredients: Record<string, Ingredient> = {
 const categories: Category[] = [
   { id: 'cat_entrees', restaurantId: restaurant.id, name: text('Entrées', 'Starters'), position: 1 },
   { id: 'cat_plats', restaurantId: restaurant.id, name: text('Plats', 'Main courses'), position: 2 },
-  { id: 'cat_desserts', restaurantId: restaurant.id, name: text('Desserts', 'Desserts'), position: 3 },
-  { id: 'cat_boissons', restaurantId: restaurant.id, name: text('Boissons', 'Drinks'), position: 4 },
+  { id: 'cat_boissons', restaurantId: restaurant.id, name: text('Boissons', 'Drinks'), position: 3 },
+  { id: 'cat_desserts', restaurantId: restaurant.id, name: text('Desserts', 'Desserts'), position: 4 },
 ];
 
 const dishes: Dish[] = [

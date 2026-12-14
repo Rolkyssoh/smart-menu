@@ -31,7 +31,7 @@ test('le menu seedé est celui des tests du cœur (prix compris)', () => {
       ['dish_the', 15],
     ]
   );
-  assert.equal(rows.categories.length, 2);
+  assert.equal(rows.categories.length, 4);
 });
 
 test('les identifiants sont uniques (aucun doublon à insérer)', () => {

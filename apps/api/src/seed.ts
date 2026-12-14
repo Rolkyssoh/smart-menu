@@ -9,6 +9,7 @@
  * serveur et les tests.
  */
 import type { Ingredient, Menu, Restaurant, Table } from '@resto-qr/types';
+import { BASE_CATEGORIES } from '@resto-qr/domain';
 import type { StoreInput } from './core/store.ts';
 
 const ingredient = (
@@ -43,10 +44,13 @@ const restaurant: Restaurant = {
 
 const menu: Menu = {
   restaurantId: restaurant.id,
-  // Positions volontairement dans le désordre : la lecture doit trier.
+  // Les 4 catégories de base, positions volontairement dans le désordre pour que la
+  // lecture doive trier. Les ids de démo sont stables (icônes du client, tests).
   categories: [
-    { id: 'cat_plats', restaurantId: restaurant.id, name: { fr: 'Plats' }, position: 2 },
-    { id: 'cat_entrees', restaurantId: restaurant.id, name: { fr: 'Entrées' }, position: 1 },
+    { id: 'cat_desserts', restaurantId: restaurant.id, name: BASE_CATEGORIES[3]!.name, position: 4 },
+    { id: 'cat_plats', restaurantId: restaurant.id, name: BASE_CATEGORIES[1]!.name, position: 2 },
+    { id: 'cat_boissons', restaurantId: restaurant.id, name: BASE_CATEGORIES[2]!.name, position: 3 },
+    { id: 'cat_entrees', restaurantId: restaurant.id, name: BASE_CATEGORIES[0]!.name, position: 1 },
   ],
   dishes: [
     {
@@ -74,7 +78,7 @@ const menu: Menu = {
     {
       id: 'dish_the',
       restaurantId: restaurant.id,
-      categoryId: 'cat_entrees',
+      categoryId: 'cat_boissons',
       name: { fr: 'Thé à la menthe' },
       description: { fr: 'Thé vert à la menthe fraîche.' },
       price: 15,

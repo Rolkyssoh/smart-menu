@@ -13,7 +13,15 @@
  *    à l'exécution) ;
  *  - les fonctions sont pures : mêmes entrées → mêmes sorties, sans effet de bord.
  */
-import type { Allergen, BillScope, Guest, Order, OrderStatus, ValidationStatus } from '@resto-qr/types';
+import type {
+  Allergen,
+  BillScope,
+  Guest,
+  LocalizedText,
+  Order,
+  OrderStatus,
+  ValidationStatus,
+} from '@resto-qr/types';
 
 // ---------------------------------------------------------------------------
 // Prix
@@ -43,6 +51,51 @@ export function isAllergen(value: unknown): value is Allergen {
 
 /** Taux de TVA affiché (« Taxes (10%) » de la maquette). */
 export const TAX_RATE = 0.1;
+
+// ---------------------------------------------------------------------------
+// Catégories de base du menu
+// ---------------------------------------------------------------------------
+
+/**
+ * Les **4 catégories de base** présentes dans tout menu, dans cet ordre :
+ * entrées, plats, boissons, desserts.
+ *
+ * Elles sont créées à l'ouverture d'un restaurant (et composent le menu de
+ * démonstration). Chaque restaurant peut ensuite les renommer ou en ajouter
+ * d'autres — elles ne sont qu'un point de départ, pas une liste fermée.
+ *
+ * Le client affiche les catégories du menu comme filtres sous la barre de
+ * recherche : ces libellés FR servent aussi de repli pour retrouver l'icône
+ * (les catégories créées à la volée n'ont pas l'id de démo).
+ */
+export interface BaseCategoryDefinition {
+  key: 'entrees' | 'plats' | 'boissons' | 'desserts';
+  position: number;
+  name: LocalizedText;
+}
+
+export const BASE_CATEGORIES: readonly BaseCategoryDefinition[] = [
+  {
+    key: 'entrees',
+    position: 1,
+    name: { fr: 'Entrées', en: 'Starters', ar: 'المقبلات', es: 'Entrantes' },
+  },
+  {
+    key: 'plats',
+    position: 2,
+    name: { fr: 'Plats', en: 'Main courses', ar: 'الأطباق الرئيسية', es: 'Platos principales' },
+  },
+  {
+    key: 'boissons',
+    position: 3,
+    name: { fr: 'Boissons', en: 'Drinks', ar: 'المشروبات', es: 'Bebidas' },
+  },
+  {
+    key: 'desserts',
+    position: 4,
+    name: { fr: 'Desserts', en: 'Desserts', ar: 'الحلويات', es: 'Postres' },
+  },
+];
 
 /** Arrondi monétaire au centime (évite les 0.30000000000000004). */
 export const round2 = (value: number): number => Math.round(value * 100) / 100;

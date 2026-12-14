@@ -7,7 +7,7 @@ import { api, RESTAURANT_ID } from '../api';
 import { useApp } from '../store';
 import { BottomNav, TopBar } from '../components/Layout';
 import { DishVisual } from '../components/DishVisual';
-import { filterMenu, sortedCategories } from '../services/menu';
+import { categoryIconKey, filterMenu, sortedCategories } from '../services/menu';
 import {
   BottleIcon,
   BowlIcon,
@@ -152,7 +152,7 @@ export function Menu() {
             key={c.id}
             active={cat === c.id}
             onClick={() => setCat(c.id)}
-            icon={categoryIcons[c.id] ?? ClocheIcon}
+            icon={categoryIcons[categoryIconKey(c) ?? ''] ?? ClocheIcon}
             label={c.name.fr}
           />
         ))}

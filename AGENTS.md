@@ -139,6 +139,13 @@ Codes de sortie de `pnpm check` :
   Interdits dans le code exécuté par les tests : paramètres-propriétés
   (`constructor(readonly x: number)`), `enum`, `namespace`, décorateurs. Aussi :
   les imports internes d'un module exécuté par Node doivent porter l'extension `.ts`.
+- **4 catégories de base dans tout menu** (`BASE_CATEGORIES` dans `@resto-qr/domain` :
+  Entrées 1, Plats 2, Boissons 3, Desserts 4) : créées à l'ouverture d'un restaurant
+  (`AuthCore.createRestaurant` → `seedBaseCategories`), et c'est le menu de démo. Le gérant
+  peut ensuite les renommer/supprimer/ajouter. Le client affiche les catégories du menu
+  comme filtres sous la recherche ; l'icône d'une catégorie de base est retrouvée par id
+  **ou** par libellé FR (`categoryIconKey`), car les restaurants créés depuis l'admin ont
+  des ids `category_…` générés.
 - **Menu : CRUD partagé, règles côté serveur.** Les payloads (`CategoryWritePayload`,
   `DishWritePayload`, `IngredientWritePayload`) sont dans `@resto-qr/types`, les validations
   et messages dans `apps/api/src/core/menu.ts`, et le mock (`packages/api-client/src/mock.ts`)

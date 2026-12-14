@@ -116,3 +116,36 @@ test('manager account password changes revoke existing sessions and tenant check
     (error: unknown) => error instanceof ApiError && error.status === 403
   );
 });
+
+test('creating a restaurant provisions the four base menu categories (and only them)', async () => {
+  const store = createMemoryStore(createDemoStoreInput());
+  const auth = new AuthCore(store);
+  await auth.ensureBootstrapAdmin('admin@example.test', PASSWORD);
+
+  const created = await auth.createRestaurant({
+    name: 'Le Jardin',
+    slug: 'le-jardin',
+    currency: 'MAD',
+    settings: { alertDelaySeconds: 120, cancellationRules: 'Rules' },
+    manager: { name: 'Manager', email: 'manager@example.test', password: PASSWORD },
+  });
+
+  const { categories, dishes } = await store.getMenuData(created.restaurant.id);
+  assert.deepEqual(
+    categories.map((category) => category.name.fr),
+    ['Entrées', 'Plats', 'Boissons', 'Desserts'],
+    'les 4 catégories de base, dans l’ordre'
+  );
+  assert.deepEqual(
+    categories.map((category) => category.position),
+    [1, 2, 3, 4]
+  );
+  assert.ok(categories.every((category) => category.restaurantId === created.restaurant.id));
+  assert.equal(new Set(categories.map((category) => category.id)).size, 4, 'ids uniques');
+  assert.equal(dishes.length, 0, 'un restaurant neuf n’a pas de plat');
+
+  // Le menu de démo n'est pas touché par la création d'un autre restaurant.
+  const demo = await store.getMenuData('resto_1');
+  assert.equal(demo.categories.length, 4);
+  assert.equal(demo.dishes.length, 3);
+});

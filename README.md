@@ -112,6 +112,11 @@ catégories, des plats (prix, catégorie, ingrédients, photo) et des ingrédien
 (prix du supplément, retrait possible, allergène). Les règles sont côté serveur
 (`apps/api/src/core/menu.ts`) et rejouées à l'identique par le mock.
 
+Tout menu neuf démarre avec les **4 catégories de base** — Entrées, Plats, Boissons,
+Desserts (`BASE_CATEGORIES` dans `@resto-qr/domain`) : ce sont elles que le client affiche
+comme filtres sous la barre de recherche, à côté de « All ». Le gérant peut les renommer
+ou en ajouter d'autres.
+
 ## Choix techniques
 
 - **pnpm 11** : `nodeLinker: hoisted` et `onlyBuiltDependencies` dans

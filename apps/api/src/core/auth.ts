@@ -13,6 +13,7 @@ import type {
 } from '@resto-qr/types';
 import { badRequest, conflict, forbidden, notFound, unauthorized } from './errors.ts';
 import { assertLogoPayload } from './logo.ts';
+import { seedBaseCategories } from './menu.ts';
 import { newId } from './ids.ts';
 import {
   StoreConflictError,
@@ -232,6 +233,10 @@ export class AuthCore {
       if (error instanceof StoreConflictError) throw conflict('Le slug ou l’adresse e-mail est déjà utilisé');
       throw error;
     }
+    // Tout menu neuf démarre avec les 4 catégories de base (entrées, plats, boissons,
+    // desserts) : sans elles, le gérant n'a rien à quoi rattacher ses plats et le client
+    // n'affiche aucun filtre sous la barre de recherche.
+    await seedBaseCategories(this.store, restaurant.id);
     return { restaurant, manager };
   }
 

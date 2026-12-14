@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Category, Dish, Menu } from '@resto-qr/types';
 
-import { filterMenu, sortedCategories } from '../src/services/menu.ts';
+import { categoryIconKey, filterMenu, sortedCategories } from '../src/services/menu.ts';
 
 const category = (id: string, position: number, fr: string): Category => ({
   id,
@@ -105,4 +105,25 @@ test('les plats affichés conservent photo, prix et description', () => {
   assert.equal(first?.photoUrl, '/images/dish_salade.jpg');
   assert.equal(first?.price, 45);
   assert.equal(first?.description.fr, 'Salade fraîche aux olives');
+});
+
+test('les catégories de base gardent leur icône par id (menu de démo)', () => {
+  assert.equal(categoryIconKey({ id: 'cat_entrees', name: { fr: 'Entrées' } }), 'cat_entrees');
+  assert.equal(categoryIconKey({ id: 'cat_boissons', name: { fr: 'Boissons' } }), 'cat_boissons');
+});
+
+test('une catégorie de base créée avec un id généré retrouve son icône par son libellé FR', () => {
+  // Cas d'un restaurant créé depuis l'admin : les catégories de base ont un id `category_…`.
+  assert.equal(
+    categoryIconKey({ id: 'category_abc123', name: { fr: 'Desserts' } }),
+    'cat_desserts'
+  );
+  assert.equal(
+    categoryIconKey({ id: 'category_abc123', name: { fr: '  Boissons  ' } }),
+    'cat_boissons'
+  );
+});
+
+test('une catégorie personnalisée n’a pas d’icône de base', () => {
+  assert.equal(categoryIconKey({ id: 'category_xyz', name: { fr: 'Spécialités' } }), null);
 });

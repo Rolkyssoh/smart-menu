@@ -22,7 +22,7 @@ import type {
   UpdateDishPayload,
   UpdateIngredientPayload,
 } from '@resto-qr/types';
-import { isAllergen, round2 } from '@resto-qr/domain';
+import { BASE_CATEGORIES, isAllergen, round2 } from '@resto-qr/domain';
 import { badRequest, conflict, notFound } from './errors.ts';
 import { newId } from './ids.ts';
 import type { Store } from './store.ts';
@@ -185,6 +185,28 @@ async function resolveIngredients(
 // ---------------------------------------------------------------------------
 // Catégories
 // ---------------------------------------------------------------------------
+
+/**
+ * Crée les 4 catégories de base dans le menu d'un restaurant.
+ * Appelé à l'ouverture d'un restaurant (le manager peut ensuite les renommer,
+ * les déplacer ou en ajouter d'autres). Idempotence non requise : à n'appeler
+ * que sur un menu neuf.
+ */
+export async function seedBaseCategories(
+  store: Store,
+  restaurantRef: string
+): Promise<Category[]> {
+  const created: Category[] = [];
+  for (const base of BASE_CATEGORIES) {
+    created.push(
+      await createCategory(store, restaurantRef, {
+        name: { ...base.name },
+        position: base.position,
+      })
+    );
+  }
+  return created;
+}
 
 export async function createCategory(
   store: Store,

@@ -38,14 +38,14 @@ const tajineLine = {
 test('créer une catégorie l’ajoute en fin de menu (position automatique)', async () => {
   const { api } = makeApi();
 
-  const category = await api.createCategory('resto_1', { name: { fr: 'Desserts' } });
+  const category = await api.createCategory('resto_1', { name: { fr: 'Spécialités' } });
   assert.equal(category.restaurantId, 'resto_1');
-  assert.equal(category.position, 3, 'après Entrées (1) et Plats (2)');
+  assert.equal(category.position, 5, 'après les 4 catégories de base (1 à 4)');
 
   const menu = await api.getMenu('resto_1');
   assert.deepEqual(
     menu.categories.map((item) => item.id),
-    ['cat_entrees', 'cat_plats', category.id]
+    ['cat_entrees', 'cat_plats', 'cat_boissons', 'cat_desserts', category.id]
   );
 });
 

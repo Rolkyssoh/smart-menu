@@ -40,13 +40,17 @@ const tajine = (over: Partial<LinePayload> = {}): LinePayload => ({
 // Menu & salle
 // ---------------------------------------------------------------------------
 
-test('le menu est trié par position de catégorie', async () => {
+test('le menu de démo porte les 4 catégories de base, triées par position', async () => {
   const { api } = makeApi();
   const menu = await api.getMenu('resto_1');
 
   assert.deepEqual(
     menu.categories.map((category) => category.id),
-    ['cat_entrees', 'cat_plats']
+    ['cat_entrees', 'cat_plats', 'cat_boissons', 'cat_desserts']
+  );
+  assert.deepEqual(
+    menu.categories.map((category) => category.name.fr),
+    ['Entrées', 'Plats', 'Boissons', 'Desserts']
   );
   assert.equal(menu.dishes.length, 3);
 });

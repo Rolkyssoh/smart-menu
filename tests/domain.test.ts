@@ -13,6 +13,7 @@ import { test } from 'node:test';
 
 import type { Dish, Guest, Order, OrderStatus } from '@resto-qr/types';
 import {
+  BASE_CATEGORIES,
   ORDER_FLOW,
   TAX_RATE,
   addedSurcharge,
@@ -290,5 +291,24 @@ test('une session utilisable n’est ni clôturée ni expirée', () => {
   assert.equal(
     canUseSession({ expiresAt: future, closedAt: new Date(now).toISOString() }, now),
     false
+  );
+});
+
+test('les 4 catégories de base d’un menu : entrées, plats, boissons, desserts', () => {
+  assert.deepEqual(
+    BASE_CATEGORIES.map((category) => category.key),
+    ['entrees', 'plats', 'boissons', 'desserts']
+  );
+  assert.deepEqual(
+    BASE_CATEGORIES.map((category) => category.position),
+    [1, 2, 3, 4]
+  );
+  assert.deepEqual(
+    BASE_CATEGORIES.map((category) => category.name.fr),
+    ['Entrées', 'Plats', 'Boissons', 'Desserts']
+  );
+  assert.ok(
+    BASE_CATEGORIES.every((category) => category.name.en && category.name.ar && category.name.es),
+    'les libellés sont traduits dans les 4 langues de l’app'
   );
 });

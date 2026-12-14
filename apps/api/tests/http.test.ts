@@ -559,6 +559,33 @@ const del = (path: string, token: string): Promise<Response> =>
     headers: { authorization: `Bearer ${token}` },
   });
 
+test('un restaurant neuf démarre avec les 4 catégories de base et un menu vide', async () => {
+  const owned = await ownedRestaurant(menuId());
+  const token = await login(owned.managerEmail, 'mot-de-passe-1234');
+  const base = `/api/restaurants/${owned.id}`;
+
+  const menu = (await (await get(`${base}/menu`)).json()) as Menu;
+  assert.deepEqual(
+    menu.categories.map((item) => item.name.fr),
+    ['Entrées', 'Plats', 'Boissons', 'Desserts']
+  );
+  assert.deepEqual(
+    menu.categories.map((item) => item.position),
+    [1, 2, 3, 4]
+  );
+  assert.ok(
+    menu.categories.every((item) => item.restaurantId === owned.id),
+    'les catégories appartiennent au nouveau restaurant'
+  );
+  assert.deepEqual(menu.dishes, []);
+
+  // Le catalogue d'ingrédients est propre au restaurant (pas celui de la démo).
+  const catalog = (await (
+    await get(`${base}/ingredients`, { headers: { authorization: `Bearer ${token}` } })
+  ).json()) as Ingredient[];
+  assert.deepEqual(catalog, []);
+});
+
 test('un gérant crée ingrédient, catégorie et plat, et ils apparaissent au menu', async () => {
   const owned = await ownedRestaurant(menuId());
   const token = await login(owned.managerEmail, 'mot-de-passe-1234');
@@ -574,11 +601,12 @@ test('un gérant crée ingrédient, catégorie et plat, et ils apparaissent au m
 
   const categoryResponse = await postJson(
     `${base}/categories`,
-    { name: { fr: 'Boissons' } },
+    { name: { fr: 'Spécialités' } },
     token
   );
   assert.equal(categoryResponse.status, 201);
   const category = (await categoryResponse.json()) as Category;
+  assert.equal(category.position, 5, 'ajoutée après les 4 catégories de base');
 
   const dishResponse = await postJson(
     `${base}/dishes`,
@@ -600,8 +628,8 @@ test('un gérant crée ingrédient, catégorie et plat, et ils apparaissent au m
 
   const menu = (await (await get(`${base}/menu`)).json()) as Menu;
   assert.deepEqual(
-    menu.categories.map((item) => item.id),
-    [category.id]
+    menu.categories.map((item) => item.name.fr),
+    ['Entrées', 'Plats', 'Boissons', 'Desserts', 'Spécialités']
   );
   assert.deepEqual(
     menu.dishes.map((item) => item.id),
