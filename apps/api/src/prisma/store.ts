@@ -491,6 +491,156 @@ export class PrismaStore implements Store {
     return count > 0;
   }
 
+  // --- menu : écriture (gérant) ---
+
+  async createCategory(category: Category): Promise<Category> {
+    const row = await this.prisma.category.create({
+      data: {
+        id: category.id,
+        restaurantId: category.restaurantId,
+        name: category.name as unknown as Prisma.InputJsonValue,
+        position: category.position,
+      },
+    });
+    return toCategory(row);
+  }
+
+  async updateCategory(
+    categoryId: string,
+    updates: { name?: LocalizedText; position?: number }
+  ): Promise<Category | undefined> {
+    const data: Prisma.CategoryUpdateManyMutationInput = {};
+    if (updates.name !== undefined) data.name = updates.name as unknown as Prisma.InputJsonValue;
+    if (updates.position !== undefined) data.position = updates.position;
+
+    const { count } = await this.prisma.category.updateMany({ where: { id: categoryId }, data });
+    if (!count) return undefined;
+    const row = await this.prisma.category.findUnique({ where: { id: categoryId } });
+    return row ? toCategory(row) : undefined;
+  }
+
+  async deleteCategory(categoryId: string): Promise<boolean> {
+    const { count } = await this.prisma.category.deleteMany({ where: { id: categoryId } });
+    return count > 0;
+  }
+
+  async createDish(dish: Dish): Promise<Dish> {
+    const row = await this.prisma.dish.create({
+      data: {
+        id: dish.id,
+        restaurantId: dish.restaurantId,
+        categoryId: dish.categoryId,
+        name: dish.name as unknown as Prisma.InputJsonValue,
+        description: dish.description as unknown as Prisma.InputJsonValue,
+        price: dish.price,
+        photoUrl: dish.photoUrl ?? null,
+        allergens: dish.allergens,
+        available: dish.available,
+        rating: dish.rating ?? null,
+        reviewCount: dish.reviewCount ?? null,
+        ingredients: {
+          create: dish.ingredients.map((ingredient, position) => ({
+            position,
+            ingredient: { connect: { id: ingredient.id } },
+          })),
+        },
+      },
+      include: { ingredients: { include: { ingredient: true }, orderBy: { position: 'asc' } } },
+    });
+    return toDish(row);
+  }
+
+  async updateDish(dish: Dish): Promise<Dish | undefined> {
+    return this.prisma.$transaction(async (transaction) => {
+      const { count } = await transaction.dish.updateMany({
+        where: { id: dish.id },
+        data: {
+          categoryId: dish.categoryId,
+          name: dish.name as unknown as Prisma.InputJsonValue,
+          description: dish.description as unknown as Prisma.InputJsonValue,
+          price: dish.price,
+          photoUrl: dish.photoUrl ?? null,
+          allergens: dish.allergens,
+          available: dish.available,
+          rating: dish.rating ?? null,
+          reviewCount: dish.reviewCount ?? null,
+        },
+      });
+      if (!count) return undefined;
+
+      // Les liens plat↔ingrédients sont remplacés en bloc (l'ordre fait foi).
+      await transaction.dishIngredient.deleteMany({ where: { dishId: dish.id } });
+      if (dish.ingredients.length > 0) {
+        await transaction.dishIngredient.createMany({
+          data: dish.ingredients.map((ingredient, position) => ({
+            dishId: dish.id,
+            ingredientId: ingredient.id,
+            position,
+          })),
+        });
+      }
+
+      const row = await transaction.dish.findUnique({
+        where: { id: dish.id },
+        include: { ingredients: { include: { ingredient: true }, orderBy: { position: 'asc' } } },
+      });
+      return row ? toDish(row) : undefined;
+    });
+  }
+
+  async deleteDish(dishId: string): Promise<boolean> {
+    const { count } = await this.prisma.dish.deleteMany({ where: { id: dishId } });
+    return count > 0;
+  }
+
+  async listIngredients(restaurantId: string): Promise<Ingredient[]> {
+    const rows = await this.prisma.ingredient.findMany({ where: { restaurantId } });
+    return rows.map(toIngredient);
+  }
+
+  async createIngredient(restaurantId: string, ingredient: Ingredient): Promise<Ingredient> {
+    const row = await this.prisma.ingredient.create({
+      data: {
+        id: ingredient.id,
+        restaurantId,
+        name: ingredient.name as unknown as Prisma.InputJsonValue,
+        price: ingredient.price,
+        removable: ingredient.removable,
+        optional: ingredient.optional,
+        allergen: ingredient.allergen ?? null,
+        available: ingredient.available,
+      },
+    });
+    return toIngredient(row);
+  }
+
+  async updateIngredient(
+    restaurantId: string,
+    ingredient: Ingredient
+  ): Promise<Ingredient | undefined> {
+    const { count } = await this.prisma.ingredient.updateMany({
+      where: { id: ingredient.id, restaurantId },
+      data: {
+        name: ingredient.name as unknown as Prisma.InputJsonValue,
+        price: ingredient.price,
+        removable: ingredient.removable,
+        optional: ingredient.optional,
+        allergen: ingredient.allergen ?? null,
+        available: ingredient.available,
+      },
+    });
+    if (!count) return undefined;
+    const row = await this.prisma.ingredient.findUnique({ where: { id: ingredient.id } });
+    return row ? toIngredient(row) : undefined;
+  }
+
+  async deleteIngredient(restaurantId: string, ingredientId: string): Promise<boolean> {
+    const { count } = await this.prisma.ingredient.deleteMany({
+      where: { id: ingredientId, restaurantId },
+    });
+    return count > 0;
+  }
+
   async listTables(restaurantId: string): Promise<Table[]> {
     const rows = await this.prisma.table.findMany({
       where: { restaurantId },

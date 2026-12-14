@@ -5,12 +5,18 @@ import type {
   AuthSession,
   Bill,
   BillScope,
+  Category,
+  CategoryWritePayload,
   CreateRestaurantPayload,
   CreateStaffUserPayload,
   CreateAlertPayload,
   Device,
+  Dish,
+  DishWritePayload,
   Favorite,
   Guest,
+  Ingredient,
+  IngredientWritePayload,
   LoginPayload,
   Menu,
   RegisterDevicePayload,
@@ -27,6 +33,9 @@ import type {
   StatsSummary,
   Subscription,
   Table,
+  UpdateCategoryPayload,
+  UpdateDishPayload,
+  UpdateIngredientPayload,
   UpdateOrderStatusPayload,
   UpdateRestaurantPayload,
   UpdateStaffUserPayload,
@@ -97,6 +106,28 @@ export interface ApiClient {
     payload: UpdateOrderStatusPayload
   ): Promise<Order>;
   setDishAvailability(restaurantId: string, dishId: string, available: boolean): Promise<void>;
+
+  // ---- menu : CRUD gérant (catégories, plats, ingrédients) ----
+  createCategory(restaurantId: string, payload: CategoryWritePayload): Promise<Category>;
+  updateCategory(
+    restaurantId: string,
+    categoryId: string,
+    payload: UpdateCategoryPayload
+  ): Promise<Category>;
+  deleteCategory(restaurantId: string, categoryId: string): Promise<void>;
+  createDish(restaurantId: string, payload: DishWritePayload): Promise<Dish>;
+  updateDish(restaurantId: string, dishId: string, payload: UpdateDishPayload): Promise<Dish>;
+  deleteDish(restaurantId: string, dishId: string): Promise<void>;
+  /** Catalogue d'ingrédients du restaurant (pour composer un plat). */
+  listIngredients(restaurantId: string): Promise<Ingredient[]>;
+  createIngredient(restaurantId: string, payload: IngredientWritePayload): Promise<Ingredient>;
+  updateIngredient(
+    restaurantId: string,
+    ingredientId: string,
+    payload: UpdateIngredientPayload
+  ): Promise<Ingredient>;
+  deleteIngredient(restaurantId: string, ingredientId: string): Promise<void>;
+
   listTables(restaurantId: string): Promise<Table[]>;
   createTable(restaurantId: string, number: number): Promise<Table>;
   listUsers(restaurantId: string): Promise<User[]>;

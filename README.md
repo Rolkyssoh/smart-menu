@@ -107,6 +107,11 @@ Chaque restaurant a une **URL publique unique** : `https://app.resto-qr.ma/r/<sl
 slug. L'admin et le terminal affichent le lien et téléchargent l'image QR (SVG) servie par
 `GET /api/restaurants/:ref/qr.svg`.
 
+Le **gérant du restaurant** gère son menu depuis le terminal, onglet « Menu » : CRUD des
+catégories, des plats (prix, catégorie, ingrédients, photo) et des ingrédients
+(prix du supplément, retrait possible, allergène). Les règles sont côté serveur
+(`apps/api/src/core/menu.ts`) et rejouées à l'identique par le mock.
+
 ## Choix techniques
 
 - **pnpm 11** : `nodeLinker: hoisted` et `onlyBuiltDependencies` dans

@@ -1,19 +1,36 @@
 /**
- * Menu, disponibilité des plats et plan de salle.
- * Routes : `packages/api-client/src/http.ts` (GET menu, PATCH availability, GET tables).
+ * Menu (lecture publique), CRUD du menu (gérant), disponibilité et plan de salle.
+ * Routes : `packages/api-client/src/http.ts` (menu, catégories, plats, ingrédients, tables).
  */
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Header,
+  HttpCode,
   Inject,
   Param,
   Patch,
+  Post,
   Query,
   UseGuards,
 } from '@nestjs/common';
-import type { Menu, RestaurantProfile, Table, User } from '@resto-qr/types';
+import type {
+  Category,
+  CategoryWritePayload,
+  Dish,
+  DishWritePayload,
+  Ingredient,
+  IngredientWritePayload,
+  Menu,
+  RestaurantProfile,
+  Table,
+  UpdateCategoryPayload,
+  UpdateDishPayload,
+  UpdateIngredientPayload,
+  User,
+} from '@resto-qr/types';
 import { AuthCore } from '../core/auth.ts';
 import { badRequest } from '../core/errors.ts';
 import type { ApiCore } from '../core/index.ts';
@@ -75,6 +92,135 @@ export class MenuController {
       throw badRequest('La disponibilité doit être un booléen');
     }
     await this.core.setDishAvailability(restaurantId, dishId, body.available);
+  }
+
+  // -------------------------------------------------------------------------
+  // Menu — CRUD réservé au gérant du restaurant
+  // -------------------------------------------------------------------------
+
+  @Post('categories')
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles('manager')
+  createCategory(
+    @Param('restaurantId') restaurantId: string,
+    @Body() payload: CategoryWritePayload,
+    @CurrentUser() user: User
+  ): Promise<Category> {
+    this.auth.assertRestaurantAccess(user, restaurantId);
+    return this.core.createCategory(restaurantId, payload);
+  }
+
+  @Patch('categories/:categoryId')
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles('manager')
+  updateCategory(
+    @Param('restaurantId') restaurantId: string,
+    @Param('categoryId') categoryId: string,
+    @Body() payload: UpdateCategoryPayload,
+    @CurrentUser() user: User
+  ): Promise<Category> {
+    this.auth.assertRestaurantAccess(user, restaurantId);
+    return this.core.updateCategory(restaurantId, categoryId, payload);
+  }
+
+  @Delete('categories/:categoryId')
+  @HttpCode(204)
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles('manager')
+  async deleteCategory(
+    @Param('restaurantId') restaurantId: string,
+    @Param('categoryId') categoryId: string,
+    @CurrentUser() user: User
+  ): Promise<void> {
+    this.auth.assertRestaurantAccess(user, restaurantId);
+    await this.core.deleteCategory(restaurantId, categoryId);
+  }
+
+  @Post('dishes')
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles('manager')
+  createDish(
+    @Param('restaurantId') restaurantId: string,
+    @Body() payload: DishWritePayload,
+    @CurrentUser() user: User
+  ): Promise<Dish> {
+    this.auth.assertRestaurantAccess(user, restaurantId);
+    return this.core.createDish(restaurantId, payload);
+  }
+
+  @Patch('dishes/:dishId')
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles('manager')
+  updateDish(
+    @Param('restaurantId') restaurantId: string,
+    @Param('dishId') dishId: string,
+    @Body() payload: UpdateDishPayload,
+    @CurrentUser() user: User
+  ): Promise<Dish> {
+    this.auth.assertRestaurantAccess(user, restaurantId);
+    return this.core.updateDish(restaurantId, dishId, payload);
+  }
+
+  @Delete('dishes/:dishId')
+  @HttpCode(204)
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles('manager')
+  async deleteDish(
+    @Param('restaurantId') restaurantId: string,
+    @Param('dishId') dishId: string,
+    @CurrentUser() user: User
+  ): Promise<void> {
+    this.auth.assertRestaurantAccess(user, restaurantId);
+    await this.core.deleteDish(restaurantId, dishId);
+  }
+
+  @Get('ingredients')
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles('manager')
+  listIngredients(
+    @Param('restaurantId') restaurantId: string,
+    @CurrentUser() user: User
+  ): Promise<Ingredient[]> {
+    this.auth.assertRestaurantAccess(user, restaurantId);
+    return this.core.listIngredients(restaurantId);
+  }
+
+  @Post('ingredients')
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles('manager')
+  createIngredient(
+    @Param('restaurantId') restaurantId: string,
+    @Body() payload: IngredientWritePayload,
+    @CurrentUser() user: User
+  ): Promise<Ingredient> {
+    this.auth.assertRestaurantAccess(user, restaurantId);
+    return this.core.createIngredient(restaurantId, payload);
+  }
+
+  @Patch('ingredients/:ingredientId')
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles('manager')
+  updateIngredient(
+    @Param('restaurantId') restaurantId: string,
+    @Param('ingredientId') ingredientId: string,
+    @Body() payload: UpdateIngredientPayload,
+    @CurrentUser() user: User
+  ): Promise<Ingredient> {
+    this.auth.assertRestaurantAccess(user, restaurantId);
+    return this.core.updateIngredient(restaurantId, ingredientId, payload);
+  }
+
+  @Delete('ingredients/:ingredientId')
+  @HttpCode(204)
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles('manager')
+  async deleteIngredient(
+    @Param('restaurantId') restaurantId: string,
+    @Param('ingredientId') ingredientId: string,
+    @CurrentUser() user: User
+  ): Promise<void> {
+    this.auth.assertRestaurantAccess(user, restaurantId);
+    await this.core.deleteIngredient(restaurantId, ingredientId);
   }
 
   @Get('tables')

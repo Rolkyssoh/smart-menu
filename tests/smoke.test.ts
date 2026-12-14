@@ -478,3 +478,564 @@ test('le profil public du restaurant diffuse le logo enregistré', async () => {
   const restored = await api.getRestaurantProfile(RESTAURANT);
   assert.equal(restored.logoUrl, undefined, 'retirer le logo revient au repli');
 });
+
+// ---------------------------------------------------------------------------
+// CRUD menu : catégories, plats, ingrédients (aligné sur le serveur)
+// ---------------------------------------------------------------------------
+
+test('catégories : création en fin de menu, édition, suppression', async () => {
+  const before = await api.getMenu(RESTAURANT);
+  const maxPosition = Math.max(...before.categories.map((c) => c.position));
+
+  const created = await api.createCategory(RESTAURANT, { name: { fr: '  Tables d’hôte  ' } });
+  try {
+    assert.match(created.id, /^category_/);
+    assert.equal(created.restaurantId, RESTAURANT);
+    assert.equal(created.name.fr, 'Tables d’hôte', 'le libellé FR est nettoyé');
+    assert.equal(created.position, maxPosition + 1, 'sans position : ajoutée en fin de menu');
+
+    const updated = await api.updateCategory(RESTAURANT, created.id, {
+      name: { fr: 'Menus dégustation', en: 'Tasting menus' },
+      position: 0,
+    });
+    assert.equal(updated.name.fr, 'Menus dégustation');
+    assert.equal(updated.name.en, 'Tasting menus');
+    assert.equal(updated.position, 0);
+
+    const menu = await api.getMenu(RESTAURANT);
+    const found = menu.categories.find((c) => c.id === created.id);
+    assert.ok(found, 'la catégorie éditée est dans le menu');
+    assert.equal(found.name.fr, 'Menus dégustation');
+    assert.equal(menu.categories[0]?.id, created.id, 'le menu est trié par position');
+  } finally {
+    await api.deleteCategory(RESTAURANT, created.id);
+  }
+
+  const after = await api.getMenu(RESTAURANT);
+  assert.equal(after.categories.some((c) => c.id === created.id), false, 'catégorie supprimée');
+});
+
+test('catégories : nom FR obligatoire et cibles inconnues refusées', async () => {
+  await assert.rejects(
+    api.createCategory(RESTAURANT, { name: { fr: '   ' } }),
+    /nom de la catégorie est obligatoire/
+  );
+  await assert.rejects(
+    api.updateCategory(RESTAURANT, 'cat_inconnue', { position: 1 }),
+    /Catégorie inconnue/
+  );
+  await assert.rejects(api.deleteCategory(RESTAURANT, 'cat_inconnue'), /Catégorie inconnue/);
+  await assert.rejects(
+    api.createCategory('resto_inconnu', { name: { fr: 'Catégorie' } }),
+    /Restaurant inconnu/
+  );
+});
+
+test('catégorie non vide : suppression refusée tant qu’un plat y est rattaché', async () => {
+  await assert.rejects(api.deleteCategory(RESTAURANT, 'cat_plats'), /Catégorie non vide/);
+  assert.ok(
+    (await api.getMenu(RESTAURANT)).categories.some((c) => c.id === 'cat_plats'),
+    'la catégorie non vide est conservée'
+  );
+
+  const category = await api.createCategory(RESTAURANT, { name: { fr: 'Catégorie éphémère' } });
+  let dishId: string | undefined;
+  try {
+    const dish = await api.createDish(RESTAURANT, {
+      categoryId: category.id,
+      name: { fr: 'Plat éphémère' },
+      description: { fr: '' },
+      price: 0,
+    });
+    dishId = dish.id;
+
+    await assert.rejects(api.deleteCategory(RESTAURANT, category.id), /Catégorie non vide/);
+
+    await api.deleteDish(RESTAURANT, dish.id);
+    dishId = undefined;
+    await api.deleteCategory(RESTAURANT, category.id);
+    assert.equal(
+      (await api.getMenu(RESTAURANT)).categories.some((c) => c.id === category.id),
+      false,
+      'la catégorie vide est supprimée'
+    );
+  } finally {
+    if (dishId) await api.deleteDish(RESTAURANT, dishId).catch(() => undefined);
+    await api.deleteCategory(RESTAURANT, category.id).catch(() => undefined);
+  }
+});
+
+test('plats : création avec ingrédients et valeurs par défaut', async () => {
+  const dish = await api.createDish(RESTAURANT, {
+    categoryId: 'cat_plats',
+    name: { fr: '  Tajine de test  ', en: 'Test tagine' },
+    description: { fr: 'Un plat de test.' },
+    price: 70,
+    ingredientIds: ['ing_oignon', 'ing_ail'],
+  });
+  try {
+    assert.match(dish.id, /^dish_/);
+    assert.equal(dish.restaurantId, RESTAURANT);
+    assert.equal(dish.categoryId, 'cat_plats');
+    assert.equal(dish.name.fr, 'Tajine de test', 'le libellé FR est nettoyé');
+    assert.equal(dish.name.en, 'Test tagine');
+    assert.equal(dish.description.fr, 'Un plat de test.');
+    assert.equal(dish.price, 70);
+    assert.equal(dish.available, true, 'disponible par défaut');
+    assert.deepEqual(dish.allergens, [], 'aucun allergène par défaut');
+    assert.equal(dish.photoUrl, undefined);
+    assert.deepEqual(dish.ingredients.map((i) => i.id), ['ing_oignon', 'ing_ail']);
+
+    const inMenu = (await api.getMenu(RESTAURANT)).dishes.find((d) => d.id === dish.id);
+    assert.ok(inMenu, 'le plat créé est visible au menu');
+    assert.deepEqual(inMenu.ingredients.map((i) => i.name.fr), ['Oignon', 'Ail']);
+  } finally {
+    await api.deleteDish(RESTAURANT, dish.id);
+  }
+});
+
+test('plats : allergènes, photo et disponibilité fournis sont conservés', async () => {
+  const dish = await api.createDish(RESTAURANT, {
+    categoryId: 'cat_desserts',
+    name: { fr: 'Dessert de test' },
+    description: { fr: 'Sucré.' },
+    price: 0,
+    photoUrl: '/images/dessert-test.jpg',
+    allergens: ['gluten', 'nuts'],
+    available: false,
+  });
+  try {
+    assert.equal(dish.photoUrl, '/images/dessert-test.jpg');
+    assert.deepEqual(dish.allergens, ['gluten', 'nuts']);
+    assert.equal(dish.available, false);
+    assert.equal(dish.price, 0, 'un prix nul est accepté');
+    assert.deepEqual(dish.ingredients, [], 'aucun ingrédient fourni');
+  } finally {
+    await api.deleteDish(RESTAURANT, dish.id);
+  }
+});
+
+test('plats : catégorie, nom, prix et ingrédients sont validés', async () => {
+  const base = {
+    categoryId: 'cat_plats',
+    name: { fr: 'Plat valide' },
+    description: { fr: '' },
+    price: 10,
+  };
+
+  await assert.rejects(
+    api.createDish(RESTAURANT, { ...base, categoryId: 'cat_inconnue' }),
+    /Catégorie inconnue/
+  );
+  await assert.rejects(
+    api.createDish(RESTAURANT, { ...base, name: { fr: '   ' } }),
+    /nom du plat est obligatoire/
+  );
+  await assert.rejects(api.createDish(RESTAURANT, { ...base, price: -1 }), /prix du plat/);
+  await assert.rejects(api.createDish(RESTAURANT, { ...base, price: Number.NaN }), /prix du plat/);
+  await assert.rejects(
+    api.createDish(RESTAURANT, { ...base, price: Number.POSITIVE_INFINITY }),
+    /prix du plat/
+  );
+  await assert.rejects(
+    api.createDish(RESTAURANT, { ...base, ingredientIds: ['ing_inconnu'] }),
+    /Ingrédient inconnu/
+  );
+
+  const menu = await api.getMenu(RESTAURANT);
+  assert.equal(
+    menu.dishes.filter((d) => d.name.fr === 'Plat valide').length,
+    0,
+    'aucun plat créé par erreur'
+  );
+});
+
+test('plats : mise à jour partielle, ingrédients remplacés, photo effacée', async () => {
+  const dish = await api.createDish(RESTAURANT, {
+    categoryId: 'cat_entrees',
+    name: { fr: 'Entrée de test' },
+    description: { fr: 'Avant.' },
+    price: 20,
+    photoUrl: '/images/avant.jpg',
+    ingredientIds: ['ing_oignon'],
+  });
+  try {
+    const updated = await api.updateDish(RESTAURANT, dish.id, {
+      price: 25,
+      available: false,
+      photoUrl: null,
+      allergens: ['eggs'],
+      description: { fr: 'Après.' },
+      ingredientIds: ['ing_tomate', 'ing_fromage'],
+    });
+    assert.equal(updated.id, dish.id);
+    assert.equal(updated.price, 25);
+    assert.equal(updated.available, false);
+    assert.equal(updated.photoUrl, undefined, 'photoUrl null efface la photo');
+    assert.deepEqual(updated.allergens, ['eggs']);
+    assert.equal(updated.description.fr, 'Après.');
+    assert.equal(updated.name.fr, 'Entrée de test', 'champ non fourni inchangé');
+    assert.deepEqual(
+      updated.ingredients.map((i) => i.id),
+      ['ing_tomate', 'ing_fromage'],
+      'ingredientIds remplace la liste'
+    );
+
+    const withPhoto = await api.updateDish(RESTAURANT, dish.id, {
+      photoUrl: '/images/apres.jpg',
+    });
+    assert.equal(withPhoto.photoUrl, '/images/apres.jpg');
+    const cleared = await api.updateDish(RESTAURANT, dish.id, { photoUrl: null });
+    assert.equal(cleared.photoUrl, undefined);
+
+    const moved = await api.updateDish(RESTAURANT, dish.id, { categoryId: 'cat_desserts' });
+    assert.equal(moved.categoryId, 'cat_desserts');
+    const inMenu = (await api.getMenu(RESTAURANT)).dishes.find((d) => d.id === dish.id);
+    assert.equal(inMenu?.categoryId, 'cat_desserts');
+
+    // Aucune mise à jour partielle si le payload est invalide.
+    await assert.rejects(
+      api.updateDish(RESTAURANT, dish.id, { price: 99, ingredientIds: ['ing_inconnu'] }),
+      /Ingrédient inconnu/
+    );
+    assert.equal(
+      (await api.getMenu(RESTAURANT)).dishes.find((d) => d.id === dish.id)?.price,
+      25,
+      'le prix reste inchangé après un payload invalide'
+    );
+
+    await assert.rejects(api.updateDish(RESTAURANT, 'dish_inconnu', { price: 1 }), /Plat inconnu/);
+    await assert.rejects(
+      api.updateDish(RESTAURANT, dish.id, { categoryId: 'cat_inconnue' }),
+      /Catégorie inconnue/
+    );
+    await assert.rejects(api.updateDish(RESTAURANT, dish.id, { price: -5 }), /prix du plat/);
+  } finally {
+    await api.deleteDish(RESTAURANT, dish.id);
+  }
+});
+
+test('plat supprimé : retiré du menu et des favoris', async () => {
+  const deviceId = 'device_test_suppression_plat';
+  const dish = await api.createDish(RESTAURANT, {
+    categoryId: 'cat_boissons',
+    name: { fr: 'Boisson de test' },
+    description: { fr: '' },
+    price: 10,
+  });
+  await api.addFavorite(deviceId, dish.id);
+  assert.deepEqual(
+    (await api.listFavorites(deviceId)).map((f) => f.dishId),
+    [dish.id]
+  );
+
+  await api.deleteDish(RESTAURANT, dish.id);
+
+  assert.equal(
+    (await api.getMenu(RESTAURANT)).dishes.some((d) => d.id === dish.id),
+    false,
+    'le plat supprimé n’est plus au menu'
+  );
+  assert.deepEqual(
+    await api.listFavorites(deviceId),
+    [],
+    'les favoris qui référençaient le plat sont retirés'
+  );
+  await assert.rejects(api.deleteDish(RESTAURANT, dish.id), /Plat inconnu/);
+});
+
+test('ingrédients : listIngredients, création et valeurs par défaut', async () => {
+  const initial = await api.listIngredients(RESTAURANT);
+  assert.ok(initial.length >= 10, 'le catalogue de démonstration est exposé');
+  assert.ok(initial.some((i) => i.id === 'ing_oignon'));
+  assert.ok(
+    initial.every((i) => i.name.fr),
+    'chaque ingrédient porte un libellé FR'
+  );
+
+  // La liste est une copie : muter le résultat ne touche pas le catalogue.
+  const first = initial[0];
+  assert.ok(first);
+  first.name.fr = 'Libellé altéré';
+  assert.notEqual(
+    (await api.listIngredients(RESTAURANT))[0]?.name.fr,
+    'Libellé altéré',
+    'le catalogue n’est pas exposé mutable'
+  );
+
+  const created = await api.createIngredient(RESTAURANT, { name: { fr: '  Piment  ' } });
+  const complete = await api.createIngredient(RESTAURANT, {
+    name: { fr: 'Moutarde' },
+    price: 2,
+    removable: false,
+    optional: true,
+    allergen: 'mustard',
+    available: false,
+  });
+  try {
+    assert.match(created.id, /^ingredient_/);
+    assert.equal(created.name.fr, 'Piment', 'le libellé FR est nettoyé');
+    assert.equal(created.price, 0, 'prix 0 par défaut');
+    assert.equal(created.removable, true);
+    assert.equal(created.optional, false);
+    assert.equal(created.available, true);
+    assert.equal(created.allergen, undefined);
+
+    assert.equal(complete.price, 2);
+    assert.equal(complete.removable, false);
+    assert.equal(complete.optional, true);
+    assert.equal(complete.available, false);
+    assert.equal(complete.allergen, 'mustard');
+
+    const catalogue = await api.listIngredients(RESTAURANT);
+    assert.ok(catalogue.some((i) => i.id === created.id));
+    assert.ok(catalogue.some((i) => i.id === complete.id));
+  } finally {
+    await api.deleteIngredient(RESTAURANT, created.id).catch(() => undefined);
+    await api.deleteIngredient(RESTAURANT, complete.id).catch(() => undefined);
+  }
+});
+
+test('ingrédient mis à jour : le changement se reflète dans les plats', async () => {
+  const ingredient = await api.createIngredient(RESTAURANT, {
+    name: { fr: 'Épice de test' },
+    price: 3,
+    allergen: 'celery',
+  });
+  const dish = await api.createDish(RESTAURANT, {
+    categoryId: 'cat_plats',
+    name: { fr: 'Plat à épice' },
+    description: { fr: 'Test.' },
+    price: 50,
+    ingredientIds: [ingredient.id],
+  });
+  try {
+    const updated = await api.updateIngredient(RESTAURANT, ingredient.id, {
+      name: { fr: 'Épice précieuse', en: 'Precious spice' },
+      price: 7,
+      available: false,
+      removable: false,
+      optional: true,
+      allergen: null,
+    });
+    assert.equal(updated.name.fr, 'Épice précieuse');
+    assert.equal(updated.price, 7);
+    assert.equal(updated.available, false);
+    assert.equal(updated.removable, false);
+    assert.equal(updated.optional, true);
+    assert.equal(updated.allergen, undefined, 'allergen null efface l’allergène');
+
+    const inDish = (await api.getMenu(RESTAURANT)).dishes.find((d) => d.id === dish.id)
+      ?.ingredients[0];
+    assert.ok(inDish, 'le plat expose toujours son ingrédient');
+    assert.equal(inDish.name.fr, 'Épice précieuse');
+    assert.equal(inDish.price, 7);
+    assert.equal(inDish.available, false);
+    assert.equal(inDish.allergen, undefined);
+
+    const inCatalogue = (await api.listIngredients(RESTAURANT)).find(
+      (i) => i.id === ingredient.id
+    );
+    assert.equal(inCatalogue?.price, 7);
+
+    await assert.rejects(
+      api.updateIngredient(RESTAURANT, ingredient.id, { price: -1 }),
+      /prix de l’ingrédient/
+    );
+    await assert.rejects(
+      api.updateIngredient(RESTAURANT, 'ing_inconnu', { price: 1 }),
+      /Ingrédient inconnu/
+    );
+  } finally {
+    await api.deleteDish(RESTAURANT, dish.id).catch(() => undefined);
+    await api.deleteIngredient(RESTAURANT, ingredient.id).catch(() => undefined);
+  }
+});
+
+test('ingrédient supprimé : retiré du catalogue et des plats', async () => {
+  const ingredient = await api.createIngredient(RESTAURANT, {
+    name: { fr: 'Ingrédient éphémère' },
+    price: 2,
+  });
+  const dish = await api.createDish(RESTAURANT, {
+    categoryId: 'cat_entrees',
+    name: { fr: 'Plat avec éphémère' },
+    description: { fr: '' },
+    price: 30,
+    ingredientIds: ['ing_oignon', ingredient.id],
+  });
+  try {
+    assert.deepEqual(
+      dish.ingredients.map((i) => i.id),
+      ['ing_oignon', ingredient.id]
+    );
+
+    await api.deleteIngredient(RESTAURANT, ingredient.id);
+
+    const inMenu = (await api.getMenu(RESTAURANT)).dishes.find((d) => d.id === dish.id);
+    assert.ok(inMenu, 'le plat reste au menu');
+    assert.deepEqual(
+      inMenu.ingredients.map((i) => i.id),
+      ['ing_oignon'],
+      'seul l’ingrédient supprimé est retiré du plat'
+    );
+    assert.equal(
+      (await api.listIngredients(RESTAURANT)).some((i) => i.id === ingredient.id),
+      false,
+      'l’ingrédient n’est plus au catalogue'
+    );
+
+    await assert.rejects(api.deleteIngredient(RESTAURANT, ingredient.id), /Ingrédient inconnu/);
+    await assert.rejects(
+      api.createDish(RESTAURANT, {
+        categoryId: 'cat_entrees',
+        name: { fr: 'Plat orphelin' },
+        description: { fr: '' },
+        price: 10,
+        ingredientIds: [ingredient.id],
+      }),
+      /Ingrédient inconnu/,
+      'un ingrédient supprimé ne peut plus être rattaché'
+    );
+  } finally {
+    await api.deleteDish(RESTAURANT, dish.id).catch(() => undefined);
+  }
+});
+
+test('ingrédients : nom FR obligatoire et prix validé', async () => {
+  await assert.rejects(
+    api.createIngredient(RESTAURANT, { name: { fr: '   ' } }),
+    /nom de l’ingrédient est obligatoire/
+  );
+  await assert.rejects(
+    api.createIngredient(RESTAURANT, { name: { fr: 'Sucre' }, price: -1 }),
+    /prix de l’ingrédient/
+  );
+  await assert.rejects(
+    api.createIngredient(RESTAURANT, { name: { fr: 'Sucre' }, price: Number.NaN }),
+    /prix de l’ingrédient/
+  );
+  await assert.rejects(
+    api.createIngredient('resto_inconnu', { name: { fr: 'Sucre' } }),
+    /Restaurant inconnu/
+  );
+  await assert.rejects(api.deleteIngredient(RESTAURANT, 'ing_inconnu'), /Ingrédient inconnu/);
+  await assert.rejects(api.listIngredients('resto_inconnu'), /Restaurant inconnu/);
+});
+
+test('validations alignées serveur : position, payload vide, allergènes, photo, doublons', async () => {
+  const category = await api.createCategory(RESTAURANT, {
+    name: { fr: 'Catégorie de validation' },
+  });
+  try {
+    await assert.rejects(
+      api.updateCategory(RESTAURANT, category.id, {}),
+      /Aucune modification fournie/
+    );
+    await assert.rejects(
+      api.createCategory(RESTAURANT, { name: { fr: 'X' }, position: -1 }),
+      /position doit être un entier positif/
+    );
+    await assert.rejects(
+      api.createCategory(RESTAURANT, { name: { fr: 'X' }, position: 1.5 }),
+      /position doit être un entier positif/
+    );
+    await assert.rejects(
+      api.createCategory(RESTAURANT, { name: { fr: 'X' }, position: Number.NaN }),
+      /position doit être un entier positif/
+    );
+
+    // Payload partiellement invalide : aucune modification appliquée.
+    await assert.rejects(
+      api.updateCategory(RESTAURANT, category.id, { name: { fr: '  ' }, position: 1 }),
+      /nom de la catégorie est obligatoire/
+    );
+    const unchanged = (await api.getMenu(RESTAURANT)).categories.find(
+      (c) => c.id === category.id
+    );
+    assert.equal(unchanged?.name.fr, 'Catégorie de validation');
+    assert.equal(unchanged?.position, category.position, 'la position n’a pas bougé');
+  } finally {
+    await api.deleteCategory(RESTAURANT, category.id).catch(() => undefined);
+  }
+
+  await assert.rejects(api.updateDish(RESTAURANT, 'dish_zalouk', {}), /Aucune modification fournie/);
+  await assert.rejects(
+    api.updateIngredient(RESTAURANT, 'ing_oignon', {}),
+    /Aucune modification fournie/
+  );
+
+  const base = {
+    categoryId: 'cat_plats',
+    name: { fr: 'Plat de validation' },
+    description: { fr: '' },
+    price: 10,
+  };
+  await assert.rejects(
+    api.createDish(RESTAURANT, { ...base, allergens: ['chocolat'] as never }),
+    /allergène inconnu/
+  );
+  await assert.rejects(
+    api.createDish(RESTAURANT, { ...base, photoUrl: 'photo.jpg' }),
+    /La photo doit être/
+  );
+  await assert.rejects(
+    api.createIngredient(RESTAURANT, {
+      name: { fr: 'Ingrédient invalide' },
+      allergen: 'chocolat' as never,
+    }),
+    /allergène inconnu/
+  );
+
+  const dish = await api.createDish(RESTAURANT, {
+    ...base,
+    ingredientIds: ['ing_oignon', 'ing_oignon', 'ing_ail'],
+    allergens: ['gluten', 'gluten', 'nuts'],
+    photoUrl: '  /images/valide.jpg  ',
+  });
+  try {
+    assert.deepEqual(
+      dish.ingredients.map((i) => i.id),
+      ['ing_oignon', 'ing_ail'],
+      'les ingrédients en double sont dédoublonnés'
+    );
+    assert.deepEqual(dish.allergens, ['gluten', 'nuts'], 'les allergènes sont dédoublonnés');
+    assert.equal(dish.photoUrl, '/images/valide.jpg', 'la photo est nettoyée');
+  } finally {
+    await api.deleteDish(RESTAURANT, dish.id);
+  }
+});
+
+test('plat commandé : la suppression est refusée (garde-fou serveur)', async () => {
+  const deviceId = 'device_test_plat_commande';
+  await api.addFavorite(deviceId, 'dish_tajine_poulet');
+
+  const session = await api.createSession(RESTAURANT, 'table_2');
+  await api.placeOrder({
+    sessionId: session.id,
+    lines: [
+      {
+        dishId: 'dish_tajine_poulet',
+        quantity: 1,
+        removedIngredients: [],
+        addedIngredients: [],
+      },
+    ],
+  });
+
+  await assert.rejects(
+    api.deleteDish(RESTAURANT, 'dish_tajine_poulet'),
+    /figure dans des commandes/
+  );
+  assert.ok(
+    (await api.getMenu(RESTAURANT)).dishes.some((d) => d.id === 'dish_tajine_poulet'),
+    'le plat commandé est conservé au menu'
+  );
+  assert.deepEqual(
+    (await api.listFavorites(deviceId)).map((f) => f.dishId),
+    ['dish_tajine_poulet'],
+    'les favoris sont conservés quand la suppression est refusée'
+  );
+
+  await api.removeFavorite(deviceId, 'dish_tajine_poulet');
+});

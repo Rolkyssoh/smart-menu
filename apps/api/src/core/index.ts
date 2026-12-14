@@ -12,10 +12,16 @@ import type {
   Alert,
   Bill,
   BillScope,
+  Category,
+  CategoryWritePayload,
   CreateAlertPayload,
   Device,
+  Dish,
+  DishWritePayload,
   Favorite,
   Guest,
+  Ingredient,
+  IngredientWritePayload,
   Menu,
   Order,
   PaymentMode,
@@ -27,6 +33,9 @@ import type {
   RestaurantProfile,
   Session,
   Table,
+  UpdateCategoryPayload,
+  UpdateDishPayload,
+  UpdateIngredientPayload,
   UpdateOrderStatusPayload,
 } from '@resto-qr/types';
 
@@ -52,6 +61,24 @@ export interface ApiCore {
   getRestaurantProfile(restaurantId: string): Promise<RestaurantProfile>;
   getMenu(restaurantId: string): Promise<Menu>;
   setDishAvailability(restaurantId: string, dishId: string, available: boolean): Promise<void>;
+  createCategory(restaurantId: string, payload: CategoryWritePayload): Promise<Category>;
+  updateCategory(
+    restaurantId: string,
+    categoryId: string,
+    payload: UpdateCategoryPayload
+  ): Promise<Category>;
+  deleteCategory(restaurantId: string, categoryId: string): Promise<void>;
+  createDish(restaurantId: string, payload: DishWritePayload): Promise<Dish>;
+  updateDish(restaurantId: string, dishId: string, payload: UpdateDishPayload): Promise<Dish>;
+  deleteDish(restaurantId: string, dishId: string): Promise<void>;
+  listIngredients(restaurantId: string): Promise<Ingredient[]>;
+  createIngredient(restaurantId: string, payload: IngredientWritePayload): Promise<Ingredient>;
+  updateIngredient(
+    restaurantId: string,
+    ingredientId: string,
+    payload: UpdateIngredientPayload
+  ): Promise<Ingredient>;
+  deleteIngredient(restaurantId: string, ingredientId: string): Promise<void>;
   listTables(restaurantId: string): Promise<Table[]>;
 
   // --- sessions de table ---
@@ -114,6 +141,22 @@ export function createApiCore(store: Store, events: EventPublisher = NO_EVENTS):
     getMenu: (restaurantId) => menuApi.getMenu(store, restaurantId),
     setDishAvailability: (restaurantId, dishId, available) =>
       menuApi.setDishAvailability(store, restaurantId, dishId, available),
+    createCategory: (restaurantId, payload) => menuApi.createCategory(store, restaurantId, payload),
+    updateCategory: (restaurantId, categoryId, payload) =>
+      menuApi.updateCategory(store, restaurantId, categoryId, payload),
+    deleteCategory: (restaurantId, categoryId) =>
+      menuApi.deleteCategory(store, restaurantId, categoryId),
+    createDish: (restaurantId, payload) => menuApi.createDish(store, restaurantId, payload),
+    updateDish: (restaurantId, dishId, payload) =>
+      menuApi.updateDish(store, restaurantId, dishId, payload),
+    deleteDish: (restaurantId, dishId) => menuApi.deleteDish(store, restaurantId, dishId),
+    listIngredients: (restaurantId) => menuApi.listIngredients(store, restaurantId),
+    createIngredient: (restaurantId, payload) =>
+      menuApi.createIngredient(store, restaurantId, payload),
+    updateIngredient: (restaurantId, ingredientId, payload) =>
+      menuApi.updateIngredient(store, restaurantId, ingredientId, payload),
+    deleteIngredient: (restaurantId, ingredientId) =>
+      menuApi.deleteIngredient(store, restaurantId, ingredientId),
     listTables: (restaurantId) => menuApi.listTables(store, restaurantId),
 
     createSession: (restaurantId, tableId) =>

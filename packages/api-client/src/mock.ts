@@ -1,17 +1,21 @@
 import type {
   Alert,
+  Allergen,
   AuthSession,
   Bill,
   BillScope,
   Category,
+  CategoryWritePayload,
   CreateRestaurantPayload,
   CreateStaffUserPayload,
   CreateAlertPayload,
   Device,
   Dish,
+  DishWritePayload,
   Favorite,
   Guest,
   Ingredient,
+  IngredientWritePayload,
   LoginPayload,
   LocalizedText,
   Menu,
@@ -30,6 +34,9 @@ import type {
   StatsSummary,
   Subscription,
   Table,
+  UpdateCategoryPayload,
+  UpdateDishPayload,
+  UpdateIngredientPayload,
   UpdateOrderStatusPayload,
   UpdateRestaurantPayload,
   UpdateStaffUserPayload,
@@ -81,18 +88,23 @@ const restaurant: Restaurant = {
   },
 };
 
+/**
+ * Catalogue des ingrédients du restaurant, indexé par `ingredient.id`.
+ * Les plats embarquent les **mêmes objets** que ce catalogue : les mettre à jour
+ * en place (et les retirer des plats à la suppression) garde l'identité cohérente.
+ */
 const ingredients: Record<string, Ingredient> = {
-  oignon: { id: 'ing_oignon', name: text('Oignon', 'Onion'), price: 0, removable: true, optional: false, available: true },
-  ail: { id: 'ing_ail', name: text('Ail', 'Garlic'), price: 0, removable: true, optional: false, available: true },
-  tomate: { id: 'ing_tomate', name: text('Tomate', 'Tomato'), price: 0, removable: true, optional: false, available: true },
-  fromage: { id: 'ing_fromage', name: text('Fromage', 'Cheese'), price: 8, removable: true, optional: true, allergen: 'lactose', available: true },
-  coriandre: { id: 'ing_coriandre', name: text('Coriandre', 'Coriander'), price: 0, removable: true, optional: false, available: true },
-  poulet: { id: 'ing_poulet', name: text('Poulet', 'Chicken'), price: 15, removable: false, optional: true, available: true },
-  agneau: { id: 'ing_agneau', name: text('Agneau', 'Lamb'), price: 20, removable: false, optional: true, available: true },
-  noix: { id: 'ing_noix', name: text('Amandes', 'Almonds'), price: 6, removable: true, optional: true, allergen: 'nuts', available: true },
-  olives: { id: 'ing_olives', name: text('Olives', 'Olives'), price: 0, removable: true, optional: false, available: true },
-  amandes: { id: 'ing_amandes', name: text('Amandes', 'Almonds'), price: 5, removable: false, optional: true, allergen: 'nuts', available: true },
-  citron: { id: 'ing_citron', name: text('Citron confit', 'Preserved lemon'), price: 5, removable: false, optional: true, available: true },
+  ing_oignon: { id: 'ing_oignon', name: text('Oignon', 'Onion'), price: 0, removable: true, optional: false, available: true },
+  ing_ail: { id: 'ing_ail', name: text('Ail', 'Garlic'), price: 0, removable: true, optional: false, available: true },
+  ing_tomate: { id: 'ing_tomate', name: text('Tomate', 'Tomato'), price: 0, removable: true, optional: false, available: true },
+  ing_fromage: { id: 'ing_fromage', name: text('Fromage', 'Cheese'), price: 8, removable: true, optional: true, allergen: 'lactose', available: true },
+  ing_coriandre: { id: 'ing_coriandre', name: text('Coriandre', 'Coriander'), price: 0, removable: true, optional: false, available: true },
+  ing_poulet: { id: 'ing_poulet', name: text('Poulet', 'Chicken'), price: 15, removable: false, optional: true, available: true },
+  ing_agneau: { id: 'ing_agneau', name: text('Agneau', 'Lamb'), price: 20, removable: false, optional: true, available: true },
+  ing_noix: { id: 'ing_noix', name: text('Amandes', 'Almonds'), price: 6, removable: true, optional: true, allergen: 'nuts', available: true },
+  ing_olives: { id: 'ing_olives', name: text('Olives', 'Olives'), price: 0, removable: true, optional: false, available: true },
+  ing_amandes: { id: 'ing_amandes', name: text('Amandes', 'Almonds'), price: 5, removable: false, optional: true, allergen: 'nuts', available: true },
+  ing_citron: { id: 'ing_citron', name: text('Citron confit', 'Preserved lemon'), price: 5, removable: false, optional: true, available: true },
 };
 
 const categories: Category[] = [
@@ -114,7 +126,7 @@ const dishes: Dish[] = [
     ),
     price: 45,
     allergens: [],
-    ingredients: [ingredients.tomate, ingredients.coriandre, ingredients.olives],
+    ingredients: [ingredients.ing_tomate, ingredients.ing_coriandre, ingredients.ing_olives],
     available: true,
     photoUrl: '/images/dish-salade.jpg',
     rating: 4.7,
@@ -131,7 +143,7 @@ const dishes: Dish[] = [
     ),
     price: 85,
     allergens: [],
-    ingredients: [ingredients.olives, ingredients.amandes, ingredients.citron],
+    ingredients: [ingredients.ing_olives, ingredients.ing_amandes, ingredients.ing_citron],
     available: true,
     photoUrl: '/images/dish-tajine.jpg',
     rating: 4.8,
@@ -145,7 +157,7 @@ const dishes: Dish[] = [
     description: text('Feuilles de brick croustillantes au fromage.', 'Crispy pastry with cheese.'),
     price: 32,
     allergens: ['gluten', 'lactose'],
-    ingredients: [ingredients.fromage],
+    ingredients: [ingredients.ing_fromage],
     available: true,
     rating: 4.6,
     reviewCount: 76,
@@ -158,7 +170,7 @@ const dishes: Dish[] = [
     description: text('Semoule, légumes et viande.', 'Semolina, vegetables and meat.'),
     price: 95,
     allergens: ['gluten'],
-    ingredients: [ingredients.agneau, ingredients.oignon, ingredients.tomate],
+    ingredients: [ingredients.ing_agneau, ingredients.ing_oignon, ingredients.ing_tomate],
     available: true,
     rating: 4.9,
     reviewCount: 210,
@@ -171,7 +183,7 @@ const dishes: Dish[] = [
     description: text('Feuilleté sucré-salé aux amandes.', 'Sweet & savoury pastry with almonds.'),
     price: 90,
     allergens: ['gluten', 'nuts', 'eggs'],
-    ingredients: [ingredients.poulet, ingredients.noix],
+    ingredients: [ingredients.ing_poulet, ingredients.ing_noix],
     available: true,
     rating: 4.7,
     reviewCount: 143,
@@ -187,7 +199,7 @@ const dishes: Dish[] = [
     ),
     price: 35,
     allergens: ['gluten', 'nuts', 'eggs'],
-    ingredients: [ingredients.noix],
+    ingredients: [ingredients.ing_noix],
     available: true,
     rating: 4.7,
     reviewCount: 87,
@@ -300,12 +312,108 @@ const store: Store = {
 
 /**
  * Retrouve un ingrédient par identifiant (payload client) ou par libellé FR/EN
- * (« sans oignon »). Le store est indexé par nom court, pas par `ingredient.id` :
- * chercher par id sans ce helper laissait les ajouts à 0 MAD.
+ * (« sans oignon »). Le catalogue est indexé par `ingredient.id`.
  */
 function findIngredient(ref: string): Ingredient | undefined {
   const all = Object.values(ingredients);
   return all.find((i) => i.id === ref) ?? all.find((i) => i.name.fr === ref || i.name.en === ref);
+}
+
+// --- Validation des saisies (gérant) : mêmes règles et mêmes messages que le serveur
+// (`apps/api/src/core/menu.ts`), pour que le client voie le même comportement en mock
+// et en HTTP.
+
+/** Texte localisé : `fr` obligatoire pour un nom, facultatif pour une description. */
+function localizedText(value: unknown, field: string, required: boolean): LocalizedText {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error(`${field} : texte localisé attendu`);
+  }
+  const input = value as Record<string, unknown>;
+  const fr = typeof input.fr === 'string' ? input.fr.trim() : '';
+  if (required && !fr) throw new Error(`${field} est obligatoire`);
+
+  const result: LocalizedText = { fr };
+  for (const locale of ['en', 'ar', 'es'] as const) {
+    const text = input[locale];
+    if (typeof text === 'string' && text.trim() !== '') result[locale] = text.trim();
+  }
+  return result;
+}
+
+/** Prix en MAD : nombre fini positif ou nul, arrondi au centime. */
+function priceValue(value: unknown, field: string): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+    throw new Error(`${field} doit être un nombre positif`);
+  }
+  return rules.round2(value);
+}
+
+function booleanValue(value: unknown, field: string): boolean {
+  if (typeof value !== 'boolean') throw new Error(`${field} doit être un booléen`);
+  return value;
+}
+
+function positionValue(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
+    throw new Error('La position doit être un entier positif');
+  }
+  return value;
+}
+
+function allergenList(value: unknown, field: string): Allergen[] {
+  if (!Array.isArray(value)) throw new Error(`${field} : liste attendue`);
+  const unique: Allergen[] = [];
+  for (const item of value) {
+    if (!rules.isAllergen(item)) {
+      throw new Error(`${field} : allergène inconnu (${String(item)})`);
+    }
+    if (!unique.includes(item)) unique.push(item);
+  }
+  return unique;
+}
+
+function optionalAllergen(value: unknown, field: string): Allergen | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (!rules.isAllergen(value)) {
+    throw new Error(`${field} : allergène inconnu (${String(value)})`);
+  }
+  return value;
+}
+
+function photoValue(value: unknown): string | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== 'string') throw new Error('La photo doit être une URL');
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  if (!/^(https?:\/\/|data:image\/|\/)/.test(trimmed)) {
+    throw new Error(
+      'La photo doit être une URL http(s), une image ou un chemin de l’API'
+    );
+  }
+  return trimmed;
+}
+
+function ingredientIdList(value: unknown): string[] {
+  if (!Array.isArray(value) || value.some((item) => typeof item !== 'string')) {
+    throw new Error('ingredientIds : liste d’identifiants attendue');
+  }
+  return value as string[];
+}
+
+/**
+ * Résout `ingredientIds` vers les objets du catalogue (identité partagée avec
+ * les plats : une mise à jour en place de l'ingrédient se reflète dans le plat).
+ */
+function resolveIngredients(ids: readonly string[]): Ingredient[] {
+  const resolved: Ingredient[] = [];
+  for (const ingredientId of ids) {
+    const ingredient = Object.hasOwn(ingredients, ingredientId)
+      ? ingredients[ingredientId]
+      : undefined;
+    if (!ingredient) throw new Error(`Ingrédient inconnu : ${ingredientId}`);
+    if (!resolved.includes(ingredient)) resolved.push(ingredient);
+  }
+  return resolved;
 }
 
 function computeLine(dish: Dish, line: PlaceOrderPayload['lines'][number]): OrderLine {
@@ -474,6 +582,40 @@ class MockApiClient implements ApiClient {
     );
     if (!found) throw new Error(`Restaurant inconnu : ${restaurantId}`);
     return found;
+  }
+
+  private findCategoryOrThrow(restaurantId: string, categoryId: string): Category {
+    const category = store.categories.find(
+      (candidate) => candidate.id === categoryId && candidate.restaurantId === restaurantId
+    );
+    if (!category) throw new Error(`Catégorie inconnue : ${categoryId}`);
+    return category;
+  }
+
+  /** Catégorie cible d'un plat : message distinct de celui des catégories elles-mêmes. */
+  private assertCategoryExists(restaurantId: string, categoryId: string): void {
+    const exists = store.categories.some(
+      (category) => category.id === categoryId && category.restaurantId === restaurantId
+    );
+    if (!exists) {
+      throw new Error(`Catégorie inconnue pour ce restaurant : ${String(categoryId)}`);
+    }
+  }
+
+  private findDishOrThrow(restaurantId: string, dishId: string): Dish {
+    const dish = store.dishes.find(
+      (candidate) => candidate.id === dishId && candidate.restaurantId === restaurantId
+    );
+    if (!dish) throw new Error(`Plat inconnu : ${dishId}`);
+    return dish;
+  }
+
+  private findIngredientOrThrow(ingredientId: string): Ingredient {
+    const ingredient = Object.hasOwn(ingredients, ingredientId)
+      ? ingredients[ingredientId]
+      : undefined;
+    if (!ingredient) throw new Error(`Ingrédient inconnu : ${ingredientId}`);
+    return ingredient;
   }
 
   async getRestaurantProfile(restaurantId: string): Promise<RestaurantProfile> {
@@ -733,6 +875,275 @@ class MockApiClient implements ApiClient {
     this.getRestaurantOrThrow(restaurantId);
     const dish = store.dishes.find((d) => d.id === dishId);
     if (dish) dish.available = available;
+  }
+
+  // ---- menu : CRUD gérant (catégories, plats, ingrédients) ----
+
+  async createCategory(restaurantId: string, payload: CategoryWritePayload): Promise<Category> {
+    await delay(100);
+    this.getRestaurantOrThrow(restaurantId);
+    if (!payload || typeof payload !== 'object') throw new Error('Catégorie invalide');
+
+    const name = localizedText(payload.name, 'Le nom de la catégorie', true);
+    const nextPosition =
+      store.categories.length === 0
+        ? 0
+        : Math.max(...store.categories.map((category) => category.position)) + 1;
+    const category: Category = {
+      id: id('category'),
+      restaurantId,
+      name,
+      position: payload.position === undefined ? nextPosition : positionValue(payload.position),
+    };
+    store.categories.push(category);
+    return category;
+  }
+
+  async updateCategory(
+    restaurantId: string,
+    categoryId: string,
+    payload: UpdateCategoryPayload
+  ): Promise<Category> {
+    await delay(100);
+    this.getRestaurantOrThrow(restaurantId);
+    const category = this.findCategoryOrThrow(restaurantId, categoryId);
+    if (!payload || typeof payload !== 'object' || Object.keys(payload).length === 0) {
+      throw new Error('Aucune modification fournie');
+    }
+
+    // Valider avant de modifier (aucune mise à jour partielle).
+    const name =
+      payload.name !== undefined
+        ? localizedText(payload.name, 'Le nom de la catégorie', true)
+        : undefined;
+    const position =
+      payload.position !== undefined ? positionValue(payload.position) : undefined;
+
+    if (name !== undefined) category.name = name;
+    if (position !== undefined) category.position = position;
+    return category;
+  }
+
+  async deleteCategory(restaurantId: string, categoryId: string): Promise<void> {
+    await delay(100);
+    this.getRestaurantOrThrow(restaurantId);
+    this.findCategoryOrThrow(restaurantId, categoryId);
+    const attached = store.dishes.filter((dish) => dish.categoryId === categoryId).length;
+    if (attached > 0) {
+      throw new Error(
+        `Catégorie non vide : ${attached} plat(s) y sont rattachés. Déplacez-les ou supprimez-les d'abord.`
+      );
+    }
+    store.categories = store.categories.filter((category) => category.id !== categoryId);
+  }
+
+  async createDish(restaurantId: string, payload: DishWritePayload): Promise<Dish> {
+    await delay(120);
+    this.getRestaurantOrThrow(restaurantId);
+    if (!payload || typeof payload !== 'object') throw new Error('Plat invalide');
+    this.assertCategoryExists(restaurantId, payload.categoryId);
+
+    // Validations dans l'ordre du serveur : catégorie, nom, description, prix, photo,
+    // allergènes, ingrédients, disponibilité.
+    const name = localizedText(payload.name, 'Le nom du plat', true);
+    const description = localizedText(payload.description, 'La description du plat', false);
+    const price = priceValue(payload.price, 'Le prix du plat');
+    const photoUrl = photoValue(payload.photoUrl);
+    const allergens =
+      payload.allergens === undefined ? [] : allergenList(payload.allergens, 'allergens');
+    const dishIngredients =
+      payload.ingredientIds === undefined
+        ? []
+        : resolveIngredients(ingredientIdList(payload.ingredientIds));
+    const available =
+      payload.available === undefined ? true : booleanValue(payload.available, 'available');
+
+    const dish: Dish = {
+      id: id('dish'),
+      restaurantId,
+      categoryId: payload.categoryId,
+      name,
+      description,
+      price,
+      allergens,
+      ingredients: dishIngredients,
+      available,
+    };
+    if (photoUrl !== undefined) dish.photoUrl = photoUrl;
+    store.dishes.push(dish);
+    return dish;
+  }
+
+  async updateDish(
+    restaurantId: string,
+    dishId: string,
+    payload: UpdateDishPayload
+  ): Promise<Dish> {
+    await delay(120);
+    this.getRestaurantOrThrow(restaurantId);
+    const dish = this.findDishOrThrow(restaurantId, dishId);
+    if (!payload || typeof payload !== 'object' || Object.keys(payload).length === 0) {
+      throw new Error('Aucune modification fournie');
+    }
+
+    // Valider tout le payload avant de modifier le plat (aucune mise à jour partielle).
+    if (payload.categoryId !== undefined) {
+      this.assertCategoryExists(restaurantId, payload.categoryId);
+    }
+    const name =
+      payload.name !== undefined
+        ? localizedText(payload.name, 'Le nom du plat', true)
+        : undefined;
+    const description =
+      payload.description !== undefined
+        ? localizedText(payload.description, 'La description du plat', false)
+        : undefined;
+    const price =
+      payload.price !== undefined ? priceValue(payload.price, 'Le prix du plat') : undefined;
+    const photoUrl = payload.photoUrl !== undefined ? photoValue(payload.photoUrl) : undefined;
+    const allergens =
+      payload.allergens !== undefined
+        ? allergenList(payload.allergens, 'allergens')
+        : undefined;
+    const available =
+      payload.available !== undefined
+        ? booleanValue(payload.available, 'available')
+        : undefined;
+    const dishIngredients =
+      payload.ingredientIds !== undefined
+        ? resolveIngredients(ingredientIdList(payload.ingredientIds))
+        : undefined;
+
+    if (payload.categoryId !== undefined) dish.categoryId = payload.categoryId;
+    if (name !== undefined) dish.name = name;
+    if (description !== undefined) dish.description = description;
+    if (price !== undefined) dish.price = price;
+    if (payload.photoUrl !== undefined) {
+      if (photoUrl === undefined) delete dish.photoUrl;
+      else dish.photoUrl = photoUrl;
+    }
+    if (allergens !== undefined) dish.allergens = allergens;
+    if (available !== undefined) dish.available = available;
+    if (dishIngredients !== undefined) dish.ingredients = dishIngredients;
+    return dish;
+  }
+
+  async deleteDish(restaurantId: string, dishId: string): Promise<void> {
+    await delay(100);
+    this.getRestaurantOrThrow(restaurantId);
+    this.findDishOrThrow(restaurantId, dishId);
+    // Garde-fou serveur : un plat commandé est conservé (les lignes de commande en
+    // gardent un instantané, mais la base interdirait la suppression).
+    if (store.orders.some((order) => order.lines.some((line) => line.dishId === dishId))) {
+      throw new Error(
+        'Ce plat figure dans des commandes : marquez-le indisponible au lieu de le supprimer.'
+      );
+    }
+    store.dishes = store.dishes.filter((dish) => dish.id !== dishId);
+    // Un plat supprimé ne doit plus apparaître dans les favoris des devices.
+    store.favorites = store.favorites.filter((favorite) => favorite.dishId !== dishId);
+  }
+
+  async listIngredients(restaurantId: string): Promise<Ingredient[]> {
+    await delay(80);
+    this.getRestaurantOrThrow(restaurantId);
+    // Copie du catalogue : l'appelant ne peut pas muter le store par accident.
+    return Object.values(ingredients).map((ingredient) => ({
+      ...ingredient,
+      name: { ...ingredient.name },
+    }));
+  }
+
+  async createIngredient(
+    restaurantId: string,
+    payload: IngredientWritePayload
+  ): Promise<Ingredient> {
+    await delay(100);
+    this.getRestaurantOrThrow(restaurantId);
+    if (!payload || typeof payload !== 'object') throw new Error('Ingrédient invalide');
+
+    const name = localizedText(payload.name, 'Le nom de l’ingrédient', true);
+    const price =
+      payload.price === undefined ? 0 : priceValue(payload.price, 'Le prix de l’ingrédient');
+    const removable =
+      payload.removable === undefined ? true : booleanValue(payload.removable, 'removable');
+    const optional =
+      payload.optional === undefined ? false : booleanValue(payload.optional, 'optional');
+    const available =
+      payload.available === undefined ? true : booleanValue(payload.available, 'available');
+    const allergen = optionalAllergen(payload.allergen, 'allergen');
+
+    const ingredient: Ingredient = {
+      id: id('ingredient'),
+      name,
+      price,
+      removable,
+      optional,
+      available,
+    };
+    if (allergen !== undefined) ingredient.allergen = allergen;
+    ingredients[ingredient.id] = ingredient;
+    return ingredient;
+  }
+
+  async updateIngredient(
+    restaurantId: string,
+    ingredientId: string,
+    payload: UpdateIngredientPayload
+  ): Promise<Ingredient> {
+    await delay(100);
+    this.getRestaurantOrThrow(restaurantId);
+    const ingredient = this.findIngredientOrThrow(ingredientId);
+    if (!payload || typeof payload !== 'object' || Object.keys(payload).length === 0) {
+      throw new Error('Aucune modification fournie');
+    }
+
+    // Valider avant de muter (aucune mise à jour partielle).
+    const name =
+      payload.name !== undefined
+        ? localizedText(payload.name, 'Le nom de l’ingrédient', true)
+        : undefined;
+    const price =
+      payload.price !== undefined
+        ? priceValue(payload.price, 'Le prix de l’ingrédient')
+        : undefined;
+    const removable =
+      payload.removable !== undefined
+        ? booleanValue(payload.removable, 'removable')
+        : undefined;
+    const optional =
+      payload.optional !== undefined ? booleanValue(payload.optional, 'optional') : undefined;
+    const available =
+      payload.available !== undefined
+        ? booleanValue(payload.available, 'available')
+        : undefined;
+    const allergen =
+      payload.allergen !== undefined
+        ? optionalAllergen(payload.allergen, 'allergen')
+        : undefined;
+
+    // Mutation en place : les plats embarquent cet objet, la mise à jour s'y reflète.
+    if (name !== undefined) ingredient.name = name;
+    if (price !== undefined) ingredient.price = price;
+    if (removable !== undefined) ingredient.removable = removable;
+    if (optional !== undefined) ingredient.optional = optional;
+    if (available !== undefined) ingredient.available = available;
+    if (payload.allergen !== undefined) {
+      if (allergen === undefined) delete ingredient.allergen;
+      else ingredient.allergen = allergen;
+    }
+    return ingredient;
+  }
+
+  async deleteIngredient(restaurantId: string, ingredientId: string): Promise<void> {
+    await delay(100);
+    this.getRestaurantOrThrow(restaurantId);
+    const ingredient = this.findIngredientOrThrow(ingredientId);
+    delete ingredients[ingredient.id];
+    // Retrait du catalogue ET de tous les plats qui le référençaient.
+    for (const dish of store.dishes) {
+      dish.ingredients = dish.ingredients.filter((item) => item.id !== ingredient.id);
+    }
   }
 
   async listTables(restaurantId: string): Promise<Table[]> {

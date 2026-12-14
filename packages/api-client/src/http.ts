@@ -3,12 +3,18 @@ import type {
   AuthSession,
   Bill,
   BillScope,
+  Category,
+  CategoryWritePayload,
   CreateRestaurantPayload,
   CreateStaffUserPayload,
   CreateAlertPayload,
   Device,
+  Dish,
+  DishWritePayload,
   Favorite,
   Guest,
+  Ingredient,
+  IngredientWritePayload,
   LoginPayload,
   Menu,
   RegisterDevicePayload,
@@ -23,6 +29,9 @@ import type {
   StatsSummary,
   Subscription,
   Table,
+  UpdateCategoryPayload,
+  UpdateDishPayload,
+  UpdateIngredientPayload,
   UpdateOrderStatusPayload,
   UpdateRestaurantPayload,
   UpdateStaffUserPayload,
@@ -233,6 +242,64 @@ export class HttpApiClient implements ApiClient {
       body: JSON.stringify({ available }),
     });
   }
+
+  // ---- menu : CRUD gérant (catégories, plats, ingrédients) ----
+
+  createCategory(restaurantId: string, payload: CategoryWritePayload) {
+    return this.request<Category>(`/restaurants/${restaurantId}/categories`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+  updateCategory(restaurantId: string, categoryId: string, payload: UpdateCategoryPayload) {
+    return this.request<Category>(
+      `/restaurants/${restaurantId}/categories/${categoryId}`,
+      { method: 'PATCH', body: JSON.stringify(payload) }
+    );
+  }
+  deleteCategory(restaurantId: string, categoryId: string) {
+    return this.request<void>(`/restaurants/${restaurantId}/categories/${categoryId}`, {
+      method: 'DELETE',
+    });
+  }
+  createDish(restaurantId: string, payload: DishWritePayload) {
+    return this.request<Dish>(`/restaurants/${restaurantId}/dishes`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+  updateDish(restaurantId: string, dishId: string, payload: UpdateDishPayload) {
+    return this.request<Dish>(`/restaurants/${restaurantId}/dishes/${dishId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  }
+  deleteDish(restaurantId: string, dishId: string) {
+    return this.request<void>(`/restaurants/${restaurantId}/dishes/${dishId}`, {
+      method: 'DELETE',
+    });
+  }
+  listIngredients(restaurantId: string) {
+    return this.request<Ingredient[]>(`/restaurants/${restaurantId}/ingredients`);
+  }
+  createIngredient(restaurantId: string, payload: IngredientWritePayload) {
+    return this.request<Ingredient>(`/restaurants/${restaurantId}/ingredients`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+  updateIngredient(restaurantId: string, ingredientId: string, payload: UpdateIngredientPayload) {
+    return this.request<Ingredient>(
+      `/restaurants/${restaurantId}/ingredients/${ingredientId}`,
+      { method: 'PATCH', body: JSON.stringify(payload) }
+    );
+  }
+  deleteIngredient(restaurantId: string, ingredientId: string) {
+    return this.request<void>(`/restaurants/${restaurantId}/ingredients/${ingredientId}`, {
+      method: 'DELETE',
+    });
+  }
+
   listTables(restaurantId: string) {
     return this.request<Table[]>(`/restaurants/${restaurantId}/tables`);
   }

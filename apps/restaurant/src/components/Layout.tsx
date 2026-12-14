@@ -7,6 +7,7 @@ import {
   ChartIcon,
   LogOutIcon,
   LogoMark,
+  MenuBookIcon,
   ReceiptIcon,
   TableIcon,
   UtensilsIcon,
@@ -62,6 +63,7 @@ export function RestaurantHeader({ role }: { role: StaffRole }) {
 const TABS = [
   { to: '/orders', key: 'orders', icon: ReceiptIcon, managerOnly: false },
   { to: '/alerts', key: 'alerts', icon: BellIcon, managerOnly: false },
+  { to: '/menu', key: 'menu', icon: MenuBookIcon, managerOnly: true },
   { to: '/manage', key: 'manage', icon: UtensilsIcon, managerOnly: true },
   { to: '/stats', key: 'stats', icon: ChartIcon, managerOnly: true },
 ] as const;
@@ -74,6 +76,7 @@ export function BottomNav() {
   const labels: Record<string, string> = {
     orders: t('restaurant.orders'),
     alerts: t('restaurant.alerts'),
+    menu: t('restaurant.menu'),
     manage: t('restaurant.manage'),
     stats: t('restaurant.stats'),
   };

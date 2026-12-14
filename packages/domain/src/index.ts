@@ -13,11 +13,33 @@
  *    à l'exécution) ;
  *  - les fonctions sont pures : mêmes entrées → mêmes sorties, sans effet de bord.
  */
-import type { BillScope, Guest, Order, OrderStatus, ValidationStatus } from '@resto-qr/types';
+import type { Allergen, BillScope, Guest, Order, OrderStatus, ValidationStatus } from '@resto-qr/types';
 
 // ---------------------------------------------------------------------------
 // Prix
 // ---------------------------------------------------------------------------
+
+/**
+ * Allergènes reconnus par le contrat (`Allergen`) — liste canonique pour la validation
+ * des plats et des ingrédients (une seule source, partagée serveur / mock).
+ */
+export const ALLERGENS = [
+  'gluten',
+  'lactose',
+  'nuts',
+  'eggs',
+  'fish',
+  'shellfish',
+  'soy',
+  'celery',
+  'mustard',
+  'sesame',
+  'sulfites',
+] as const;
+
+export function isAllergen(value: unknown): value is Allergen {
+  return typeof value === 'string' && (ALLERGENS as readonly string[]).includes(value);
+}
 
 /** Taux de TVA affiché (« Taxes (10%) » de la maquette). */
 export const TAX_RATE = 0.1;

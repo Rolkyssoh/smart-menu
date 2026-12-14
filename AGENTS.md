@@ -139,6 +139,14 @@ Codes de sortie de `pnpm check` :
   Interdits dans le code exécuté par les tests : paramètres-propriétés
   (`constructor(readonly x: number)`), `enum`, `namespace`, décorateurs. Aussi :
   les imports internes d'un module exécuté par Node doivent porter l'extension `.ts`.
+- **Menu : CRUD partagé, règles côté serveur.** Les payloads (`CategoryWritePayload`,
+  `DishWritePayload`, `IngredientWritePayload`) sont dans `@resto-qr/types`, les validations
+  et messages dans `apps/api/src/core/menu.ts`, et le mock (`packages/api-client/src/mock.ts`)
+  rejoue **les mêmes** validations/messages. Suppressions protégées : catégorie non vide
+  (409), plat présent dans une commande (409) ; supprimer un ingrédient le retire des plats.
+  Les routes sont `manager` uniquement (`POST/PATCH/DELETE categories|dishes|ingredients`,
+  `GET ingredients`, DELETE en 204). Allergènes : liste canonique `ALLERGENS`/`isAllergen`
+  dans `@resto-qr/domain`. `MemoryStore` gère un menu **par restaurant**.
 - **URL publique d'un restaurant = `/r/<slug>`** (`@resto-qr/config` : `buildQrUrl`,
   `restaurantAccessUrl`, `parseQrTarget`) ; l'ancien format `?resto=<id>` reste relu.
   Côté serveur, `requireRestaurant` accepte **id ou slug** et les cas d'usage publics

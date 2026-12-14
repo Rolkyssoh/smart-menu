@@ -8,6 +8,7 @@ import { BottomNav, RestaurantHeader } from './components/Layout';
 import { LogoMark } from './components/Icons';
 import { Orders } from './pages/Orders';
 import { Alerts } from './pages/Alerts';
+import { MenuAdmin } from './pages/MenuAdmin';
 import { Manage } from './pages/Manage';
 import { Stats } from './pages/Stats';
 
@@ -98,6 +99,7 @@ function Layout() {
         <Routes>
           <Route path="/orders" element={<Orders />} />
           <Route path="/alerts" element={<Alerts />} />
+          <Route path="/menu" element={manager ? <MenuAdmin /> : <Navigate to="/orders" />} />
           <Route path="/manage" element={manager ? <Manage /> : <Navigate to="/orders" />} />
           <Route path="/stats" element={manager ? <Stats /> : <Navigate to="/orders" />} />
           <Route path="*" element={<Navigate to="/orders" />} />

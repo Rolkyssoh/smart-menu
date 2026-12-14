@@ -129,4 +129,152 @@ export const createStaffUserFormSchema = accountCredentialsSchema.extend({
   }),
 });
 
+// ---------------------------------------------------------------------------
+// Menu (gérant) — catégories, plats, ingrédients
+// ---------------------------------------------------------------------------
+//
+// Les formulaires ne saisissent que la version FR (les autres langues sont
+// conservées côté page lors d'une modification) et manipulent les nombres comme
+// des chaînes, comme `alertDelaySeconds` ci-dessus.
+
+/** Allergènes du contrat `Allergen` (`packages/types`), dans l'ordre d'affichage. */
+export const ALLERGEN_VALUES = [
+  'gluten',
+  'lactose',
+  'nuts',
+  'eggs',
+  'fish',
+  'shellfish',
+  'soy',
+  'celery',
+  'mustard',
+  'sesame',
+  'sulfites',
+] as const;
+
+/** Prix saisi au clavier : nombre positif ou nul, virgule décimale acceptée. */
+const priceField = () =>
+  z
+    .string({ required_error: 'validation.price', invalid_type_error: 'validation.price' })
+    .trim()
+    .min(1, 'validation.price')
+    .refine((value) => /^\d+(?:[.,]\d+)?$/.test(value), 'validation.price')
+    .transform((value) => Number(value.replace(',', '.')))
+    .refine((value) => Number.isFinite(value) && value >= 0, 'validation.price');
+
+/** Position facultative : vide = laissée au serveur (ajout en fin de menu). */
+const optionalPositionField = () =>
+  z
+    .string({ invalid_type_error: 'validation.integer' })
+    .trim()
+    .optional()
+    .transform((value) => (value === undefined || value === '' ? undefined : value))
+    .refine((value) => value === undefined || /^\d+$/.test(value), 'validation.integer')
+    .transform((value) => (value === undefined ? undefined : Number(value)))
+    .refine((value) => value === undefined || Number.isSafeInteger(value), 'validation.integer');
+
+/** Chemin local (`/images/…`), data URL d'image ou URL http(s) : pas d'autre schéma. */
+function isPhotoLocation(value: string): boolean {
+  if (value.startsWith('/') || value.startsWith('data:image/')) return true;
+  if (!URL.canParse(value)) return false;
+  const { protocol } = new URL(value);
+  return protocol === 'http:' || protocol === 'https:';
+}
+
+/** Photo facultative : vide → `null` (retire la photo lors d'une modification). */
+const optionalPhotoUrlField = () =>
+  z
+    .string({ invalid_type_error: 'validation.photoUrl' })
+    .trim()
+    .optional()
+    .transform((value) => (value === undefined || value === '' ? null : value))
+    .refine((value) => value === null || isPhotoLocation(value), 'validation.photoUrl');
+
+const requiredSelection = (message: string) =>
+  z
+    .string({ required_error: message, invalid_type_error: message })
+    .trim()
+    .min(1, message);
+
+/** Allergène facultatif : chaîne vide = aucun allergène (`null` dans le payload). */
+const allergenField = () =>
+  z
+    .string({ required_error: 'validation.invalid', invalid_type_error: 'validation.invalid' })
+    .trim()
+    .refine(
+      (value) => value === '' || (ALLERGEN_VALUES as readonly string[]).includes(value),
+      'validation.invalid'
+    )
+    .transform((value) => (value === '' ? null : (value as (typeof ALLERGEN_VALUES)[number])));
+
+/**
+ * Formulaire catégorie : `{ name, position }` (chaînes) → `CategoryWritePayload`.
+ * La position vide est omise pour laisser le serveur ajouter en fin de menu.
+ */
+export const categoryFormSchema = z
+  .object({
+    name: requiredText(),
+    position: optionalPositionField(),
+  })
+  .transform(({ name, position }) => {
+    const payload: { name: { fr: string }; position?: number } = { name: { fr: name } };
+    if (position !== undefined) payload.position = position;
+    return payload;
+  });
+
+/** Formulaire plat : `{ name, description, price, categoryId, … }` → `DishWritePayload`. */
+export const dishFormSchema = z
+  .object({
+    name: requiredText(),
+    // Description facultative côté API (`localizedText(..., false)`) : vide acceptée.
+    description: z
+      .string({ required_error: 'validation.invalid', invalid_type_error: 'validation.invalid' })
+      .trim(),
+    price: priceField(),
+    categoryId: requiredSelection('validation.category'),
+    available: z.boolean({
+      required_error: 'validation.invalid',
+      invalid_type_error: 'validation.invalid',
+    }),
+    ingredientIds: z.array(z.string()).default([]),
+    photoUrl: optionalPhotoUrlField(),
+  })
+  .transform((values) => ({
+    categoryId: values.categoryId,
+    name: { fr: values.name },
+    description: { fr: values.description },
+    price: values.price,
+    photoUrl: values.photoUrl,
+    ingredientIds: values.ingredientIds,
+    available: values.available,
+  }));
+
+/** Formulaire ingrédient : `{ name, price, removable, optional, available, allergen }` → `IngredientWritePayload`. */
+export const ingredientFormSchema = z
+  .object({
+    name: requiredText(),
+    price: priceField(),
+    removable: z.boolean({
+      required_error: 'validation.invalid',
+      invalid_type_error: 'validation.invalid',
+    }),
+    optional: z.boolean({
+      required_error: 'validation.invalid',
+      invalid_type_error: 'validation.invalid',
+    }),
+    available: z.boolean({
+      required_error: 'validation.invalid',
+      invalid_type_error: 'validation.invalid',
+    }),
+    allergen: allergenField(),
+  })
+  .transform((values) => ({
+    name: { fr: values.name },
+    price: values.price,
+    removable: values.removable,
+    optional: values.optional,
+    available: values.available,
+    allergen: values.allergen,
+  }));
+
 export type RestaurantFormValues = z.input<typeof restaurantFieldsSchema>;

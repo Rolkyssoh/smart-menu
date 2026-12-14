@@ -58,6 +58,14 @@ export const UtensilsIcon = (props: IconProps) => (
   </Svg>
 );
 
+/** Menu du restaurant (livre ouvert) : onglet de gestion du menu. */
+export const MenuBookIcon = (props: IconProps) => (
+  <Svg {...props}>
+    <path d="M12 6.5c-1.6-1.2-3.7-1.7-6-1.5v13c2.3-.2 4.4.3 6 1.5 1.6-1.2 3.7-1.7 6-1.5v-13c-2.3-.2-4.4.3-6 1.5Z" />
+    <path d="M12 6.5v13" />
+  </Svg>
+);
+
 export const ChartIcon = (props: IconProps) => (
   <Svg {...props}>
     <path d="M4 20V11" />

@@ -1,5 +1,14 @@
 import { http, HttpResponse } from 'msw';
-import type { CreateAlertPayload, RegisterDevicePayload } from '@resto-qr/types';
+import type {
+  CategoryWritePayload,
+  CreateAlertPayload,
+  DishWritePayload,
+  IngredientWritePayload,
+  RegisterDevicePayload,
+  UpdateCategoryPayload,
+  UpdateDishPayload,
+  UpdateIngredientPayload,
+} from '@resto-qr/types';
 import { getMockApiClient } from './mock';
 
 /**
@@ -129,6 +138,73 @@ export const handlers = [
   ),
   http.get('/api/restaurants/:restaurantId/stats', async ({ params }) =>
     HttpResponse.json(await api.getStats(String(params.restaurantId)))
+  ),
+
+  // ---- menu : CRUD gérant (catégories, plats, ingrédients) ----
+  http.post('/api/restaurants/:restaurantId/categories', async ({ params, request }) => {
+    const body = (await request.json()) as CategoryWritePayload;
+    const category = await api.createCategory(String(params.restaurantId), body);
+    return HttpResponse.json(category, { status: 201 });
+  }),
+  http.patch(
+    '/api/restaurants/:restaurantId/categories/:categoryId',
+    async ({ params, request }) => {
+      const body = (await request.json()) as UpdateCategoryPayload;
+      return HttpResponse.json(
+        await api.updateCategory(
+          String(params.restaurantId),
+          String(params.categoryId),
+          body
+        )
+      );
+    }
+  ),
+  http.delete('/api/restaurants/:restaurantId/categories/:categoryId', async ({ params }) => {
+    await api.deleteCategory(String(params.restaurantId), String(params.categoryId));
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.post('/api/restaurants/:restaurantId/dishes', async ({ params, request }) => {
+    const body = (await request.json()) as DishWritePayload;
+    const dish = await api.createDish(String(params.restaurantId), body);
+    return HttpResponse.json(dish, { status: 201 });
+  }),
+  http.patch('/api/restaurants/:restaurantId/dishes/:dishId', async ({ params, request }) => {
+    const body = (await request.json()) as UpdateDishPayload;
+    return HttpResponse.json(
+      await api.updateDish(String(params.restaurantId), String(params.dishId), body)
+    );
+  }),
+  http.delete('/api/restaurants/:restaurantId/dishes/:dishId', async ({ params }) => {
+    await api.deleteDish(String(params.restaurantId), String(params.dishId));
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.get('/api/restaurants/:restaurantId/ingredients', async ({ params }) =>
+    HttpResponse.json(await api.listIngredients(String(params.restaurantId)))
+  ),
+  http.post('/api/restaurants/:restaurantId/ingredients', async ({ params, request }) => {
+    const body = (await request.json()) as IngredientWritePayload;
+    const ingredient = await api.createIngredient(String(params.restaurantId), body);
+    return HttpResponse.json(ingredient, { status: 201 });
+  }),
+  http.patch(
+    '/api/restaurants/:restaurantId/ingredients/:ingredientId',
+    async ({ params, request }) => {
+      const body = (await request.json()) as UpdateIngredientPayload;
+      return HttpResponse.json(
+        await api.updateIngredient(
+          String(params.restaurantId),
+          String(params.ingredientId),
+          body
+        )
+      );
+    }
+  ),
+  http.delete(
+    '/api/restaurants/:restaurantId/ingredients/:ingredientId',
+    async ({ params }) => {
+      await api.deleteIngredient(String(params.restaurantId), String(params.ingredientId));
+      return new HttpResponse(null, { status: 204 });
+    }
   ),
 
   // ---- admin ----

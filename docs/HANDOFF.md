@@ -2,7 +2,7 @@
 
 > Fichier **vivant** : réécrit à la fin de chaque session de travail (humain ou agent).
 > Une nouvelle session le lit **avant** de toucher au code.
-> Dernière mise à jour : **2026-12-14 09:55** par **agent DSH (session harnais)**.
+> Dernière mise à jour : **2026-12-14 10:05** par **agent DSH (session harnais)**.
 
 ## 1. État vérifié (la preuve, pas l'impression)
 
@@ -21,11 +21,11 @@ RÉSULTAT : GREEN  (≈40 s)
   ✓ tests unitaires admin                          PASS   (4)
   ✓ tests unitaires client (TDD)                   PASS   (118)
   ✓ build API Nest (tsc → dist/api)                PASS
-  ✓ tests serveur (apps/api)                       PASS   (94)
+  ✓ tests serveur (apps/api)                       PASS   (117)
   ✓ build (vite build x3)                          PASS (3/3 apps)
 ```
 
-**275 tests.** L'ordre est volontaire : le build de l'API précède les tests serveur, car
+**315 tests.** L'ordre est volontaire : le build de l'API précède les tests serveur, car
 le test de fumée HTTP démarre la **vraie** application depuis `dist/api` (décorateurs).
 
 Serveur HTTP **exécuté** contre PostgreSQL (base `smart_menu`, migrée puis seedée) :
@@ -50,6 +50,10 @@ de test a été arrêté après vérification.
 
 | Fonctionnalité | Preuve exécutable | Statut |
 |---|---|---|
+| **CRUD du menu côté serveur** (catégories, plats, ingrédients) : routes `manager` (`POST/PATCH/DELETE categories`, `POST/PATCH/DELETE dishes`, `GET/POST/PATCH/DELETE ingredients`), validations (nom FR obligatoire, prix ≥ 0 arrondi, position entière, allergènes, photoUrl, `ingredientIds`), catégorie non vide protégée (409), plat commandé protégé (409), isolation multi-tenant | `apps/api/tests/menu-admin.test.ts` (17 cas in-process) + `http.test.ts` (+4 : gérant crée ingrédient/catégorie/plat, serveur non gérant → 403, autre restaurant → 403, catégorie non vide 409 + ingrédient retiré du plat) — suite API **117/117** | **done** |
+| **`MemoryStore` multi-restaurant** : menus et catalogues d'ingrédients indexés par restaurant (un restaurant créé depuis l'admin démarre avec un menu vide) | régression révélée par les tests HTTP (menu d'un 2e restaurant vide) ; suite API 117/117 | **done** |
+| **api-client : les 10 méthodes de CRUD menu** (HTTP, mock, MSW), validations et messages alignés sur le serveur ; `deleteDish` mock refuse un plat commandé, favoris nettoyés seulement si suppression autorisée | `tests/smoke.test.ts` : **39 cas** (14 nouveaux) ; `tsc -p packages/api-client` OK | **done** |
+| **Terminal restaurant — page « Menu » du gérant** : onglet de navigation bas, route `/menu` réservée au manager, sections Plats / Catégories / Ingrédients (créer, éditer, supprimer), formulaires validés par Zod, ingrédients en cases à cocher, `photoUrl`, message serveur affiché (catégorie non vide, plat commandé) | `packages/validation/tests/forms.test.ts` (**8 cas**, 3 nouveaux schémas) ; typecheck 11/11 ; **non exercé en navigateur** (build Vite bloqué par le sandbox) | **done (code)** |
 | Harnais du dépôt (guide, handoff, vérification unique à 11 étapes) | `pnpm check` + `AGENTS.md` + ce fichier | vérifié |
 | Règles métier du mock (20 cas) | `tests/smoke.test.ts` | vérifié |
 | Socle TDD de l'app client (114 cas) | `pnpm test:client` | vérifié |
@@ -91,6 +95,12 @@ calcul de prix n'y est réécrit, aucun framework n'est requis pour le tester.
 
 ## 3. Ce qui est cassé, incomplet ou bloqué
 
+- **CRUD menu non exercé contre PostgreSQL** : `PrismaStore` implémente les nouvelles
+  méthodes (typecheckées, `dist/api` construit) mais aucune base n'a été lancée ici ; à
+  valider avec `docker compose up -d` + `pnpm db:migrate` (liens plat↔ingrédient
+  resynchronisés en transaction).
+- **Page « Menu » non testée en navigateur** (Vite bloqué par le sandbox) : le typecheck et
+  la validation Zod sont couverts, pas le rendu ni les interactions.
 - **Canal temps réel non testé au-delà de l'in-process** : les proxys Vite `ws: true`
   (`apps/client`, `apps/restaurant`) et la reconnexion navigateur n'ont pas été exercés
   (le build Vite est bloqué par le sandbox) ; à vérifier sur une machine normale.
@@ -119,12 +129,32 @@ disque local) : le stockage est content-addressed, donc chaque changement de log
 l'ancien fichier. Une suppression à la mise à jour suffit en mono-instance ; le stockage
 objet est la vraie réponse pour un déploiement multi-instances.
 
-**Ensuite** : valider en navigateur le temps réel, l'upload de logo et un **QR scanné**
-(ouvrir `/r/<slug>` depuis un téléphone) sur une machine normale — et définir `CLIENT_URL`
-dans `apps/api/.env` si le QR doit pointer vers `http://localhost:5173` en dev.
+**Ensuite** : valider en navigateur le temps réel, l'upload de logo, un **QR scanné**
+(ouvrir `/r/<slug>` depuis un téléphone) et le **CRUD du menu** (page « Menu » du terminal,
+avec une vraie base PostgreSQL pour `PrismaStore`) sur une machine normale — et définir
+`CLIENT_URL` dans `apps/api/.env` si le QR doit pointer vers `http://localhost:5173` en dev.
 
 ## 5. Fichiers / contrats touchés (session courante)
 
+- `packages/types/src/index.ts` — payloads d'écriture du menu (`CategoryWritePayload`,
+  `DishWritePayload`, `IngredientWritePayload` + `Update*`) ; `CreateDishPayload` (ancien,
+  inutilisé) retiré.
+- `packages/domain/src/index.ts` — `ALLERGENS` + `isAllergen` (liste canonique).
+- `apps/api/src/core/store.ts` — port `Store` : 10 méthodes de CRUD menu + `MemoryStore`
+  multi-restaurant (menus et catalogues par `restaurantId`).
+- `apps/api/src/prisma/store.ts` — implémentation Prisma (liens `dish_ingredients`
+  resynchronisés en transaction ; `updateDish`/`updateIngredient` par id).
+- `apps/api/src/core/menu.ts` — 10 cas d'usage (validations, protections de suppression,
+  résolution du slug) ; `apps/api/src/core/index.ts` — façade `ApiCore`.
+- `apps/api/src/http/menu.controller.ts` — 10 routes `manager` (DELETE en 204).
+- `apps/api/tests/menu-admin.test.ts` — **nouveau**, 17 cas ; `http.test.ts` — 4 cas CRUD.
+- `packages/api-client/src/{http,mock,msw}.ts` — 10 méthodes + validations alignées ;
+  `tests/smoke.test.ts` — 14 cas (39 au total).
+- `apps/restaurant/src/pages/MenuAdmin.tsx` — **nouveau** (page gérant, 3 sections),
+  `App.tsx` (route `/menu`), `components/Layout.tsx`/`Icons.tsx` (onglet + icône).
+- `packages/validation/src/index.ts` — `categoryFormSchema`, `dishFormSchema`,
+  `ingredientFormSchema`, `ALLERGEN_VALUES` ; tests `forms.test.ts` (8 cas).
+- `packages/i18n/src/index.ts` — libellés « Menu » FR/EN/AR/ES.
 - `apps/api/src/http/create-app.ts` — **nouveau** : construction de l'app Nest (parseurs
   JSON 2 Mo, CORS, option `memoryStore`), partagée par `main.ts` et les tests HTTP.
 - `apps/api/tests/http.test.ts` — **nouveau** : 8 cas de fumée HTTP (Nest in-process
@@ -334,6 +364,19 @@ dans `apps/api/.env` si le QR doit pointer vers `http://localhost:5173` en dev.
 
 ## 6. Décisions et pièges rencontrés
 
+- **Menu : le CRUD est un contrat partagé, pas une affaire d'UI.** Les payloads vivent dans
+  `@resto-qr/types`, les règles dans `apps/api/src/core/menu.ts`, et le mock rejoue les
+  mêmes validations et messages pour que le client voie le même comportement en mock et en
+  HTTP.
+- **Suppressions protégées, pas de cascade silencieuse** : une catégorie non vide (409) et
+  un plat présent dans une commande (409) sont refusés avec un message actionnable. Un
+  ingrédient se supprime et est retiré des plats — les lignes de commande gardent leur
+  snapshot.
+- **`MemoryStore` gère plusieurs restaurants** (menus et catalogues indexés par id) : un
+  restaurant créé depuis l'admin démarre avec un menu vide au lieu de retomber sur le menu
+  de démo.
+- **Allergènes : liste canonique dans `@resto-qr/domain`** (`ALLERGENS`, `isAllergen`),
+  consommée par le serveur et le mock ; `ALLERGEN_VALUES` côté validation pour les formulaires.
 - **Le slug devient l'identifiant public, l'id reste l'identifiant interne.** Le client
   envoie le slug aux routes publiques ; `requireRestaurant` résout **id puis slug** et
   les écritures (session, commande, alerte) enregistrent l'id réel. Le format historique

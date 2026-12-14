@@ -22,6 +22,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import type {
   AuthSession,
   Bill,
+  Category,
+  Dish,
+  Ingredient,
   Menu,
   Order,
   RealtimeEvent,
@@ -526,4 +529,161 @@ test('le QR d’une table inconnue est refusé (400)', async () => {
 test('le QR d’une table existante est servi', async () => {
   const response = await get('/api/restaurants/dar-zitoun/qr.svg?table=table_1');
   assert.equal(response.status, 200);
+});
+
+// ---------------------------------------------------------------------------
+// Menu — CRUD réservé au gérant du restaurant
+// ---------------------------------------------------------------------------
+
+let menuSuffix = 0;
+const menuId = (): number => Date.now() * 10 + menuSeqIncrement();
+
+function menuSeqIncrement(): number {
+  menuSuffix += 1;
+  return menuSuffix;
+}
+
+/** Crée un restaurant neuf (via l'admin) et renvoie son id + l'e-mail de son gérant. */
+async function ownedRestaurant(suffix: number): Promise<{ id: string; managerEmail: string }> {
+  const adminToken = await login();
+  const payload = restaurantPayload(suffix);
+  const created = await postJson('/api/admin/restaurants', payload, adminToken);
+  assert.ok(created.ok, `création du restaurant refusée (${created.status})`);
+  const { restaurant } = (await created.json()) as { restaurant: { id: string } };
+  return { id: restaurant.id, managerEmail: payload.manager.email };
+}
+
+const del = (path: string, token: string): Promise<Response> =>
+  fetch(`${baseUrl}${path}`, {
+    method: 'DELETE',
+    headers: { authorization: `Bearer ${token}` },
+  });
+
+test('un gérant crée ingrédient, catégorie et plat, et ils apparaissent au menu', async () => {
+  const owned = await ownedRestaurant(menuId());
+  const token = await login(owned.managerEmail, 'mot-de-passe-1234');
+  const base = `/api/restaurants/${owned.id}`;
+
+  const ingredientResponse = await postJson(
+    `${base}/ingredients`,
+    { name: { fr: 'Menthe' }, price: 1, optional: true },
+    token
+  );
+  assert.equal(ingredientResponse.status, 201);
+  const ingredient = (await ingredientResponse.json()) as Ingredient;
+
+  const categoryResponse = await postJson(
+    `${base}/categories`,
+    { name: { fr: 'Boissons' } },
+    token
+  );
+  assert.equal(categoryResponse.status, 201);
+  const category = (await categoryResponse.json()) as Category;
+
+  const dishResponse = await postJson(
+    `${base}/dishes`,
+    {
+      categoryId: category.id,
+      name: { fr: 'Thé à la menthe' },
+      description: { fr: 'Menthe fraîche.' },
+      price: 12,
+      ingredientIds: [ingredient.id],
+    },
+    token
+  );
+  assert.equal(dishResponse.status, 201);
+  const dish = (await dishResponse.json()) as Dish;
+  assert.deepEqual(
+    dish.ingredients.map((item) => item.id),
+    [ingredient.id]
+  );
+
+  const menu = (await (await get(`${base}/menu`)).json()) as Menu;
+  assert.deepEqual(
+    menu.categories.map((item) => item.id),
+    [category.id]
+  );
+  assert.deepEqual(
+    menu.dishes.map((item) => item.id),
+    [dish.id]
+  );
+
+  // Le catalogue d'ingrédients n'est pas public : réservé au personnel.
+  assert.equal((await get(`${base}/ingredients`)).status, 401);
+  const catalog = (await (await get(`${base}/ingredients`, { headers: { authorization: `Bearer ${token}` } })).json()) as Ingredient[];
+  assert.deepEqual(
+    catalog.map((item) => item.id),
+    [ingredient.id]
+  );
+});
+
+test('un serveur (non gérant) ne peut pas modifier le menu (403)', async () => {
+  const suffix = menuId();
+  const owned = await ownedRestaurant(suffix);
+  const adminToken = await login();
+
+  const serverEmail = `serveur-${suffix}@test.local`;
+  const created = await postJson(
+    `/api/admin/restaurants/${owned.id}/users`,
+    { name: 'Serveur Test', email: serverEmail, password: 'mot-de-passe-1234', role: 'server' },
+    adminToken
+  );
+  assert.ok(created.ok, `création du serveur refusée (${created.status})`);
+  const serverToken = await login(serverEmail, 'mot-de-passe-1234');
+
+  const response = await postJson(
+    `/api/restaurants/${owned.id}/categories`,
+    { name: { fr: 'Interdit' } },
+    serverToken
+  );
+  assert.equal(response.status, 403);
+});
+
+test('un gérant ne peut pas modifier le menu d’un autre restaurant (403)', async () => {
+  const first = await ownedRestaurant(menuId());
+  const second = await ownedRestaurant(menuId());
+  const firstToken = await login(first.managerEmail, 'mot-de-passe-1234');
+
+  const response = await postJson(
+    `/api/restaurants/${second.id}/categories`,
+    { name: { fr: 'Intrusion' } },
+    firstToken
+  );
+  assert.equal(response.status, 403);
+});
+
+test('supprimer une catégorie non vide est refusé en 409, et l’ingrédient se retire du plat', async () => {
+  const owned = await ownedRestaurant(menuId());
+  const token = await login(owned.managerEmail, 'mot-de-passe-1234');
+  const base = `/api/restaurants/${owned.id}`;
+
+  const category = (await (
+    await postJson(`${base}/categories`, { name: { fr: 'Plats' } }, token)
+  ).json()) as Category;
+  const ingredient = (await (
+    await postJson(`${base}/ingredients`, { name: { fr: 'Ail' }, price: 0 }, token)
+  ).json()) as Ingredient;
+  const dish = (await (
+    await postJson(
+      `${base}/dishes`,
+      {
+        categoryId: category.id,
+        name: { fr: 'Tajine' },
+        description: { fr: '' },
+        price: 80,
+        ingredientIds: [ingredient.id],
+      },
+      token
+    )
+  ).json()) as Dish;
+
+  const refused = await del(`${base}/categories/${category.id}`, token);
+  assert.equal(refused.status, 409);
+
+  const removed = await del(`${base}/ingredients/${ingredient.id}`, token);
+  assert.equal(removed.status, 204);
+
+  const menu = (await (await get(`${base}/menu`)).json()) as Menu;
+  const reread = menu.dishes.find((item) => item.id === dish.id);
+  assert.deepEqual(reread?.ingredients, [], 'l’ingrédient supprimé disparaît du plat');
 });

@@ -140,6 +140,47 @@ export interface Menu {
   dishes: Dish[];
 }
 
+// ---------------------------------------------------------------------------
+// Menu — payloads d'écriture (CRUD gérant)
+// ---------------------------------------------------------------------------
+
+/** Création d'une catégorie ; sans `position`, elle est ajoutée en fin de menu. */
+export interface CategoryWritePayload {
+  name: LocalizedText;
+  position?: number;
+}
+
+export type UpdateCategoryPayload = Partial<CategoryWritePayload>;
+
+/**
+ * Création d'un plat. `ingredientIds` remplace la liste des ingrédients rattachés
+ * (ids issus du catalogue `GET …/ingredients`) ; `available` vaut `true` par défaut.
+ */
+export interface DishWritePayload {
+  categoryId: string;
+  name: LocalizedText;
+  description: LocalizedText;
+  price: number;
+  photoUrl?: string | null;
+  allergens?: Allergen[];
+  ingredientIds?: string[];
+  available?: boolean;
+}
+
+export type UpdateDishPayload = Partial<DishWritePayload>;
+
+/** Création d'un ingrédient du catalogue du restaurant. */
+export interface IngredientWritePayload {
+  name: LocalizedText;
+  price?: number;
+  removable?: boolean;
+  optional?: boolean;
+  allergen?: Allergen | null;
+  available?: boolean;
+}
+
+export type UpdateIngredientPayload = Partial<IngredientWritePayload>;
+
 export interface Table {
   id: string;
   restaurantId: string;
@@ -404,14 +445,4 @@ export interface PlaceOrderPayload {
 export interface UpdateOrderStatusPayload {
   status: OrderStatus;
   reason?: string;
-}
-
-export interface CreateDishPayload {
-  categoryId: string;
-  name: LocalizedText;
-  description: LocalizedText;
-  price: number;
-  photoUrl?: string;
-  allergens: Allergen[];
-  ingredients: Ingredient[];
 }

@@ -17,6 +17,8 @@ import type {
   Device,
   Dish,
   Favorite,
+  Ingredient,
+  LocalizedText,
   Menu,
   Order,
   PaymentRequest,
@@ -63,6 +65,23 @@ export interface Store {
 
   /** Rend un plat disponible ou non ; renvoie `false` si le plat n'existe pas. */
   setDishAvailability(dishId: string, available: boolean): Promise<boolean>;
+
+  // --- menu : écriture (gérant) ---
+  createCategory(category: Category): Promise<Category>;
+  updateCategory(
+    categoryId: string,
+    updates: { name?: LocalizedText; position?: number }
+  ): Promise<Category | undefined>;
+  deleteCategory(categoryId: string): Promise<boolean>;
+  createDish(dish: Dish): Promise<Dish>;
+  /** Remplace le plat (id conservé) et resynchronise ses liens d'ingrédients. */
+  updateDish(dish: Dish): Promise<Dish | undefined>;
+  deleteDish(dishId: string): Promise<boolean>;
+  listIngredients(restaurantId: string): Promise<Ingredient[]>;
+  createIngredient(restaurantId: string, ingredient: Ingredient): Promise<Ingredient>;
+  /** Remplace un ingrédient (id conservé) ; `undefined` s'il n'existe pas. */
+  updateIngredient(restaurantId: string, ingredient: Ingredient): Promise<Ingredient | undefined>;
+  deleteIngredient(restaurantId: string, ingredientId: string): Promise<boolean>;
 
   listTables(restaurantId: string): Promise<Table[]>;
   findTable(tableId: string): Promise<Table | undefined>;
@@ -134,6 +153,8 @@ export interface StoredAuthSessionWithUser extends StoredAuthSession {
 export interface StoreInput {
   restaurant: Restaurant;
   menu: Menu;
+  /** Catalogue d'ingrédients ; à défaut, il est déduit des plats du menu. */
+  ingredients?: Ingredient[];
   tables?: Table[];
 }
 
@@ -151,7 +172,6 @@ export interface StoreInput {
 export class MemoryStore implements Store {
   restaurant: Restaurant;
   readonly restaurants: Restaurant[];
-  readonly menu: Menu;
   readonly tables: Table[];
   readonly sessions: Session[] = [];
   readonly orders: Order[] = [];
@@ -162,14 +182,46 @@ export class MemoryStore implements Store {
   readonly subscriptions: Subscription[] = [];
   readonly devices: Device[] = [];
   readonly favorites: Favorite[] = [];
+  /**
+   * Menus et catalogues d'ingrédients **par restaurant** : le restaurant de démo et
+   * ceux créés depuis l'admin (un restaurant neuf démarre avec un menu vide).
+   */
+  readonly menus = new Map<string, Menu>();
+  readonly catalogues = new Map<string, Ingredient[]>();
 
   private orderSeq = 1;
 
-  constructor({ restaurant, menu, tables = [] }: StoreInput) {
+  constructor({ restaurant, menu, ingredients, tables = [] }: StoreInput) {
     this.restaurant = restaurant;
     this.restaurants = [restaurant];
-    this.menu = menu;
     this.tables = tables;
+
+    // Catalogue déduit des plats si non fourni, puis normalisé : chaque plat référence
+    // l'instance du catalogue, si bien qu'éditer un ingrédient se voit dans tous les plats.
+    const catalog = new Map<string, Ingredient>();
+    for (const ingredient of ingredients ?? []) catalog.set(ingredient.id, ingredient);
+    for (const dish of menu.dishes) {
+      for (const ingredient of dish.ingredients) {
+        if (!catalog.has(ingredient.id)) catalog.set(ingredient.id, ingredient);
+      }
+    }
+    for (const dish of menu.dishes) {
+      dish.ingredients = dish.ingredients.map(
+        (ingredient) => catalog.get(ingredient.id) ?? ingredient
+      );
+    }
+    this.menus.set(restaurant.id, menu);
+    this.catalogues.set(restaurant.id, [...catalog.values()]);
+  }
+
+  /** Menu du restaurant de démo (raccourci pratique pour les tests). */
+  get menu(): Menu {
+    return this.menus.get(this.restaurant.id) ?? { restaurantId: this.restaurant.id, categories: [], dishes: [] };
+  }
+
+  /** Catalogue d'ingrédients du restaurant de démo (raccourci pratique). */
+  get ingredients(): Ingredient[] {
+    return this.catalogues.get(this.restaurant.id) ?? [];
   }
 
   async listRestaurants(includeArchived = false): Promise<Restaurant[]> {
@@ -179,6 +231,8 @@ export class MemoryStore implements Store {
   async createRestaurant(restaurant: Restaurant, manager: User, passwordHash: string): Promise<void> {
     this.restaurants.push(restaurant);
     this.users.push({ ...manager, passwordHash });
+    this.menus.set(restaurant.id, { restaurantId: restaurant.id, categories: [], dishes: [] });
+    this.catalogues.set(restaurant.id, []);
   }
 
   async updateRestaurant(
@@ -286,14 +340,111 @@ export class MemoryStore implements Store {
   }
 
   async getMenuData(restaurantId: string): Promise<{ categories: Category[]; dishes: Dish[] }> {
-    if (this.restaurant.id !== restaurantId) return { categories: [], dishes: [] };
-    return { categories: [...this.menu.categories], dishes: [...this.menu.dishes] };
+    const menu = this.menus.get(restaurantId);
+    if (!menu) return { categories: [], dishes: [] };
+    return { categories: [...menu.categories], dishes: [...menu.dishes] };
   }
 
   async setDishAvailability(dishId: string, available: boolean): Promise<boolean> {
-    const dish = this.menu.dishes.find((candidate) => candidate.id === dishId);
-    if (!dish) return false;
-    dish.available = available;
+    for (const menu of this.menus.values()) {
+      const dish = menu.dishes.find((candidate) => candidate.id === dishId);
+      if (dish) {
+        dish.available = available;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** Retrouve le menu qui contient une catégorie (ids uniques par construction). */
+  private menuOfCategory(categoryId: string): Menu | undefined {
+    for (const menu of this.menus.values()) {
+      if (menu.categories.some((candidate) => candidate.id === categoryId)) return menu;
+    }
+    return undefined;
+  }
+
+  async createCategory(category: Category): Promise<Category> {
+    this.menus.get(category.restaurantId)?.categories.push(category);
+    return category;
+  }
+
+  async updateCategory(
+    categoryId: string,
+    updates: { name?: LocalizedText; position?: number }
+  ): Promise<Category | undefined> {
+    const menu = this.menuOfCategory(categoryId);
+    const category = menu?.categories.find((candidate) => candidate.id === categoryId);
+    if (!category) return undefined;
+    if (updates.name !== undefined) category.name = updates.name;
+    if (updates.position !== undefined) category.position = updates.position;
+    return category;
+  }
+
+  async deleteCategory(categoryId: string): Promise<boolean> {
+    const menu = this.menuOfCategory(categoryId);
+    if (!menu) return false;
+    const index = menu.categories.findIndex((candidate) => candidate.id === categoryId);
+    if (index < 0) return false;
+    menu.categories.splice(index, 1);
+    return true;
+  }
+
+  async createDish(dish: Dish): Promise<Dish> {
+    this.menus.get(dish.restaurantId)?.dishes.push(dish);
+    return dish;
+  }
+
+  async updateDish(dish: Dish): Promise<Dish | undefined> {
+    const menu = this.menus.get(dish.restaurantId);
+    const index = menu?.dishes.findIndex((candidate) => candidate.id === dish.id) ?? -1;
+    if (!menu || index < 0) return undefined;
+    menu.dishes[index] = dish;
+    return dish;
+  }
+
+  async deleteDish(dishId: string): Promise<boolean> {
+    for (const menu of this.menus.values()) {
+      const index = menu.dishes.findIndex((candidate) => candidate.id === dishId);
+      if (index >= 0) {
+        menu.dishes.splice(index, 1);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  async listIngredients(restaurantId: string): Promise<Ingredient[]> {
+    return [...(this.catalogues.get(restaurantId) ?? [])];
+  }
+
+  async createIngredient(restaurantId: string, ingredient: Ingredient): Promise<Ingredient> {
+    const catalogue = this.catalogues.get(restaurantId);
+    if (catalogue) catalogue.push(ingredient);
+    return ingredient;
+  }
+
+  async updateIngredient(
+    restaurantId: string,
+    ingredient: Ingredient
+  ): Promise<Ingredient | undefined> {
+    const catalogue = this.catalogues.get(restaurantId);
+    const existing = catalogue?.find((candidate) => candidate.id === ingredient.id);
+    if (!existing) return undefined;
+    // Mutation en place : les plats qui référencent l'ingrédient voient la mise à jour.
+    Object.assign(existing, ingredient);
+    return existing;
+  }
+
+  async deleteIngredient(restaurantId: string, ingredientId: string): Promise<boolean> {
+    const catalogue = this.catalogues.get(restaurantId);
+    const index = catalogue?.findIndex((candidate) => candidate.id === ingredientId) ?? -1;
+    if (!catalogue || index < 0) return false;
+    catalogue.splice(index, 1);
+    const menu = this.menus.get(restaurantId);
+    for (const dish of menu?.dishes ?? []) {
+      dish.ingredients = dish.ingredients.filter((ingredient) => ingredient.id !== ingredientId);
+    }
     return true;
   }
 
