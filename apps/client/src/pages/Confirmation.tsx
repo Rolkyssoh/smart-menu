@@ -1,12 +1,13 @@
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from '@resto-qr/i18n';
 import { paymentStatusLabelKey } from '../services/payment';
+import { restaurantPath } from '../services/paths';
 import { useApp } from '../store';
 
 export function ConfirmationPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { paymentRequest } = useApp();
+  const { paymentRequest, restaurantRef, tableId } = useApp();
 
   return (
     <div className="mx-auto min-h-screen max-w-md bg-[#FCF6EF]">
@@ -42,7 +43,7 @@ export function ConfirmationPage() {
         />
         <button
           type="button"
-          onClick={() => navigate('/')}
+          onClick={() => navigate(restaurantPath(restaurantRef, '/', tableId))}
           aria-label={t('client.backToMenu')}
           className="absolute left-[10%] right-[8.5%] top-[59%] h-[12%] rounded-full focus:outline-none"
         />

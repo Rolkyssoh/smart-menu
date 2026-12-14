@@ -12,6 +12,7 @@ import {
   TrashIcon,
 } from '../components/Icons';
 import { DEFAULT_PAYMENT_SELECTION, isPayable, scopeLabelKey } from '../services/payment';
+import { restaurantPath } from '../services/paths';
 import { orderTotals, useApp } from '../store';
 
 function ModeCard({
@@ -77,7 +78,7 @@ export function PaymentPage() {
   const { orderId } = useParams();
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { order, trackOrder, requestPayment } = useApp();
+  const { order, trackOrder, requestPayment, restaurantRef, tableId } = useApp();
 
   const [mode, setMode] = useState<PaymentMode>(DEFAULT_PAYMENT_SELECTION.mode);
   const [scope, setScope] = useState<PaymentScope>(DEFAULT_PAYMENT_SELECTION.scope);
@@ -96,7 +97,7 @@ export function PaymentPage() {
     setBusy(true);
     try {
       await requestPayment(order.id, scope, mode);
-      navigate(`/order/${order.id}/confirmation`);
+      navigate(restaurantPath(restaurantRef, `/order/${order.id}/confirmation`, tableId));
     } finally {
       setBusy(false);
     }
@@ -118,7 +119,7 @@ export function PaymentPage() {
         <div className="flex justify-end">
           <button
             type="button"
-            onClick={() => navigate('/')}
+            onClick={() => navigate(restaurantPath(restaurantRef, '/', tableId))}
             aria-label="Annuler"
             className="flex h-9 w-9 items-center justify-center text-black"
           >

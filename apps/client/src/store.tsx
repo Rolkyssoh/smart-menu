@@ -18,7 +18,7 @@ import type {
   RestaurantProfile,
   Session,
 } from '@resto-qr/types';
-import { api, RESTAURANT_ID, TABLE_ID } from './api';
+import { api } from './api';
 import { loadRestaurantProfile } from './services/branding';
 import { setRealtimeSession } from './services/realtime-session';
 import { getOrCreateDeviceId, resolveDeviceIdentity } from './services/device';
@@ -47,6 +47,10 @@ export {
 } from './services/pricing';
 
 interface AppState {
+  /** Référence publique du restaurant, lue dans l'URL (`/r/:slug`) — pour l'API et les liens. */
+  restaurantRef: string;
+  /** Table du QR (`?table=`), reportée dans les liens pour la conserver. */
+  tableId?: string;
   /** Profil public du restaurant (nom, logo) affiché dans l'en-tête. */
   restaurantProfile: RestaurantProfile | null;
   session: Session | null;
@@ -101,7 +105,17 @@ interface AppState {
 
 const AppContext = createContext<AppState | null>(null);
 
-export function AppProvider({ children }: { children: ReactNode }) {
+export function AppProvider({
+  children,
+  restaurantRef,
+  tableId,
+}: {
+  children: ReactNode;
+  /** Référence publique du restaurant, lue dans l'URL (`/r/:slug`). */
+  restaurantRef: string;
+  /** Table du QR (`?table=`), si le lien en porte une. */
+  tableId?: string;
+}) {
   const [session, setSession] = useState<Session | null>(null);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [order, setOrder] = useState<Order | null>(null);
@@ -124,21 +138,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // Un échec laisse l'emblème par défaut, sans bloquer le chargement.
   useEffect(() => {
     let active = true;
-    void loadRestaurantProfile(() => api.getRestaurantProfile(RESTAURANT_ID)).then((profile) => {
+    void loadRestaurantProfile(() => api.getRestaurantProfile(restaurantRef)).then((profile) => {
       if (active) setRestaurantProfile(profile);
     });
     return () => {
       active = false;
     };
-  }, []);
+  }, [restaurantRef]);
 
   const startSession = useCallback(async () => {
-    const s = await api.createSession(RESTAURANT_ID, TABLE_ID);
+    const s = await api.createSession(restaurantRef, tableId);
     setSession(s);
     // Credential du canal temps réel : le client QR est anonyme, sa session l'identifie.
     setRealtimeSession(s.id);
     setActiveGuestId(s.guests[0]?.id ?? null);
-  }, []);
+  }, [restaurantRef, tableId]);
 
   const selectGuest = useCallback((guestId: string) => setActiveGuestId(guestId), []);
 
@@ -309,9 +323,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (!session) throw new Error('Session absente');
       const target = alertTarget(session.tableNumber, order?.number);
       if (!target) throw new Error('Aucun identifiant pour cette alerte');
-      await api.createAlert({ restaurantId: RESTAURANT_ID, type, ...target });
+      await api.createAlert({ restaurantId: restaurantRef, type, ...target });
     },
-    [session, order]
+    [session, order, restaurantRef]
   );
 
   const requestBill = useCallback(
@@ -325,10 +339,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const target = alertTarget(session.tableNumber, order?.number);
       if (!target) throw new Error('Aucun identifiant pour cette alerte');
 
-      await api.createAlert({ restaurantId: RESTAURANT_ID, type: 'bill_request', ...target });
+      await api.createAlert({ restaurantId: restaurantRef, type: 'bill_request', ...target });
       return bill;
     },
-    [session, order]
+    [session, order, restaurantRef]
   );
 
   const cancelOrder = useCallback(async (): Promise<Order> => {
@@ -358,13 +372,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [deviceId]);
 
   const reorderFromOrder = useCallback(async (source: Order): Promise<number> => {
-    const menu = await api.getMenu(RESTAURANT_ID);
+    const menu = await api.getMenu(restaurantRef);
     const items = cartFromOrder(source, menu.dishes);
     if (items.length === 0) return 0;
 
     setCart((current) => items.reduce((cart, item) => addOrMergeItem(cart, item), current));
     return items.length;
-  }, []);
+  }, [restaurantRef]);
 
   // Au retour de la connexion : historique + statut de la commande en cours,
   // avec un backoff exponentiel plafonné (client-weak-network-resilience).
@@ -382,6 +396,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<AppState>(
     () => ({
+      restaurantRef,
+      tableId,
       restaurantProfile,
       session,
       tableNumber: session?.tableNumber ?? null,
@@ -417,6 +433,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       toggleFavorite,
     }),
     [
+      restaurantRef,
+      tableId,
       restaurantProfile,
       session,
       activeGuestId,

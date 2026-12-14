@@ -13,6 +13,7 @@ import {
   TrashIcon,
 } from '../components/Icons';
 import { cartTotals, itemLineTotal, useApp } from '../store';
+import { restaurantPath } from '../services/paths';
 import { dishImageSource } from '../services/dish-image';
 
 /** Vignettes carrées (sans cœur) extraites de la maquette. */
@@ -24,7 +25,7 @@ const thumbPhotos: Record<string, string> = {
 export function CartPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { cart, changeQuantity, clearCart, placeOrder } = useApp();
+  const { cart, changeQuantity, clearCart, placeOrder, restaurantRef, tableId } = useApp();
   const [submitting, setSubmitting] = useState(false);
   const { confirm, dialog } = useConfirm();
 
@@ -35,7 +36,7 @@ export function CartPage() {
     setSubmitting(true);
     try {
       const o = await placeOrder();
-      navigate(`/order/${o.id}`);
+      navigate(restaurantPath(restaurantRef, `/order/${o.id}`, tableId));
     } finally {
       setSubmitting(false);
     }
@@ -47,7 +48,7 @@ export function CartPage() {
       <header className="grid grid-cols-[1fr_auto_1fr] items-center px-5 pt-5">
         <button
           type="button"
-          onClick={() => navigate('/')}
+          onClick={() => navigate(restaurantPath(restaurantRef, '/', tableId))}
           aria-label={t('common.back')}
           className="flex h-9 w-9 items-center justify-center text-black"
         >
@@ -84,7 +85,7 @@ export function CartPage() {
               action={
                 <button
                   type="button"
-                  onClick={() => navigate('/')}
+                  onClick={() => navigate(restaurantPath(restaurantRef, '/', tableId))}
                   className="mt-2 rounded-xl bg-[#043923] px-4 py-2 text-sm font-semibold text-white"
                 >
                   {t('client.menuTab')}

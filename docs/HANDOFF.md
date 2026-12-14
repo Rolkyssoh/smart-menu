@@ -2,7 +2,7 @@
 
 > Fichier **vivant** : réécrit à la fin de chaque session de travail (humain ou agent).
 > Une nouvelle session le lit **avant** de toucher au code.
-> Dernière mise à jour : **2026-12-14 14:05** par **agent DSH (session harnais)**.
+> Dernière mise à jour : **2026-12-14 14:40** par **agent DSH (session harnais)**.
 
 ## 1. État vérifié (la preuve, pas l'impression)
 
@@ -20,13 +20,13 @@ RÉSULTAT : INCOMPLETE  (≈55 s)
   ✓ validation Zod des formulaires                 PASS   (8)
   ✓ tests unitaires admin                          PASS   (9)
   ✓ tests unitaires restaurant                     PASS   (4)
-  ✓ tests unitaires client (TDD)                   PASS   (138)
+  ✓ tests unitaires client (TDD)                   PASS   (145)
   ✓ build API Nest (tsc → dist/api)                PASS
   ✓ tests serveur (apps/api)                       PASS   (133)
   ⚠ build (vite build x3)                          BLOCKED
 ```
 
-**352 tests.** L'ordre est volontaire : le build de l'API précède les tests serveur, car
+**359 tests.** L'ordre est volontaire : le build de l'API précède les tests serveur, car
 le test de fumée HTTP démarre la **vraie** application depuis `dist/api` (décorateurs).
 
 Serveur HTTP **exécuté** contre PostgreSQL (base `smart_menu`, migrée puis seedée) :
@@ -51,6 +51,7 @@ de test a été arrêté après vérification.
 
 | Fonctionnalité | Preuve exécutable | Statut |
 |---|---|---|
+| **Une adresse client = un seul restaurant** — toutes les pages du client vit sous `/r/<slug>/…` (menu, plat, panier, commandes, suivi, paiement, confirmation, plus) ; `/` est un écran neutre « Scannez le QR code » (aucun restaurant par défaut) ; l'ancien `?resto=<id>&table=<id>` est redirigé vers `/r/<ref>?table=<id>` ; la table du QR est reportée dans chaque lien ; le provider est remonté au changement de slug (aucune fuite de session/panier/commande) ; l'en-tête affiche le **nom réel** du restaurant (plus de marque de démo en dur) | `apps/client/tests/client-restaurant-scoped-urls.test.ts` (+7 : chemins par écran, deux restos → deux URLs, table reportée, lien admin = route client, redirection `?resto=`, QR canonique) — suite client **145/145** ; typecheck 11/11 + lint ; **routage non exercé en navigateur** | **done** |
 | **Plat indisponible : plus aucune action possible** — liste : carte grisée + badge « Indisponible », clic sur la carte (photo et texte) neutralisé (liens `aria-disabled`, `tabIndex=-1`, `pointer-events-none`, `preventDefault`), « + » désactivé ; fiche (URL directe) : bandeau + photo grisée, « - », « + », « Ajouter au panier » désactivés, ingrédients/note bloqués via `<fieldset disabled>`, `add()` gardé ; bascule en direct par `menu_updated` | règle pure `dishInteraction` (3 capacités : ouvrable / commandable / personnalisable) ; `client-dish-details.test.ts` (+2) et `client-menu-browsing.test.ts` (+1 : un plat indisponible reste listé) — suite client **138/138** ; **rendu non exercé en navigateur** | **done** |
 | **Photo d'un plat affichée aussi dans le panier** : la source d'image est décidée par une règle unique — photo du plat (`photoUrl`, y compris uploadée) > vignette de démo > dégradé ; le panier ne masque plus la photo (`photoUrl: undefined` supprimé), et la fiche plat fait de même | `apps/client/tests/client-dish-image.test.ts` (5 cas : photo prioritaire sur vignette, vignette de repli, dégradé, photo vide, cas du plat serveur `dish_tajine`) — suite client **135/135** | **done** |
 | **Le QR suit l'adresse courante** : `currentClientBase()` (config) — `VITE_CLIENT_URL`, sinon en dev `http://<hôte courant>:5173/`, sinon l'origine courante ; lien affiché **et** QR utilisent cette base ; l'écran transmet `?base=` au serveur (`restaurantQrPath`), qui la valide (http/https) et l'encode | `qr.test.ts` (+4 : base locale, normalisation, base invalide 400 `qr_base_invalid`, deux bases → deux SVG) ; `http.test.ts` (+2 : `?base=` accepté et QR local ≠ QR prod, base invalide 400) ; client `client-qr-code-access.test.ts` (+3 : base sans navigateur, base explicite, lien ↔ base transmise au QR) — total **344** | **done** |
@@ -104,6 +105,15 @@ calcul de prix n'y est réécrit, aucun framework n'est requis pour le tester.
 
 ## 3. Ce qui est cassé, incomplet ou bloqué
 
+- **URLs client : anciens favoris/liens sans restaurant** — `/`, `/menu`, `/dish/:id`,
+  `/cart`, `/orders`, `/order/:id`, `/more` **sans `/r/<slug>`** redirigent vers `/`
+  (écran « Scannez le QR code ») : un ancien favori de navigateur ne s'ouvre plus
+  directement, il faut passer par le QR ou le lien du restaurant (`/r/<slug>`).
+  Les QR historiques `?resto=<id>` fonctionnent encore (redirigés vers `/r/<id>`,
+  l'API accepte l'id) mais l'URL canonique reste `/r/<slug>`.
+- **Routage client non exercé en navigateur** (build Vite bloqué) : le typage, le lint et
+  la construction des URLs sont testés, mais la navigation réelle SPA (liens, redirection
+  `?resto=`, remontée du provider, paramètre `?table=`) reste à vérifier à l'écran.
 - **QR « local » sur un téléphone** : la base suit l'hôte de la page courante. Si
   l'admin/le terminal est ouvert via `http://localhost:5175`, le QR pointe vers
   `http://localhost:5173` — scannable seulement depuis la même machine. Pour un
@@ -171,6 +181,21 @@ avec une vraie base PostgreSQL pour `PrismaStore`) sur une machine normale — e
 
 ## 5. Fichiers / contrats touchés (session courante)
 
+- `apps/client/src/services/paths.ts` — **nouveau** : `restaurantPath(ref, path, tableId)`
+  (`/r/<slug>/…`, table reportée).
+- `apps/client/src/App.tsx` — routes imbriquées sous `/r/:slug` (`RestaurantScope` +
+  `Outlet`), `/` = `Entry` (écran neutre ou redirection `?resto=`), `*` → `/`.
+- `apps/client/src/pages/Landing.tsx` — **nouveau** : écran neutre (réutilise
+  `client.scanTitle` / `client.scanSubtitle`).
+- `apps/client/src/api.ts` — plus de `RESTAURANT_ID`/`TABLE_ID` globaux ni de repli démo.
+- `apps/client/src/store.tsx` — `AppProvider({ restaurantRef, tableId })`, contexte expose
+  `restaurantRef`/`tableId` ; profil, session, alertes, `reorder` utilisent la ref de la route.
+- `apps/client/src/components/Layout.tsx` — `BottomNav` en liens `/r/<slug>/…` ; `TopBar`
+  affiche `restaurantProfile.name` (au lieu de « Le Palais Délices » / « Dar Zitoun » en dur).
+- Pages client : `Menu.tsx`, `Dish.tsx`, `Cart.tsx`, `Orders.tsx`, `Order.tsx`,
+  `Payment.tsx`, `Confirmation.tsx` — `getMenu(restaurantRef)` et navigations via
+  `restaurantPath(...)`.
+- Tests : `apps/client/tests/client-restaurant-scoped-urls.test.ts` — **nouveau**, 7 cas.
 - `apps/client/src/services/dish.ts` — `dishInteraction(dish)` : `openable` / `orderable` /
   `customizable` (= `available`), règle unique de la disponibilité.
 - `apps/client/src/pages/Menu.tsx` — carte indisponible : liens neutralisés, badge
@@ -478,6 +503,13 @@ avec une vraie base PostgreSQL pour `PrismaStore`) sur une machine normale — e
 
 ## 6. Décisions et pièges rencontrés
 
+- **Une adresse client = un seul restaurant, jamais un restaurant implicite.** Toutes les
+  pages sont sous `/r/:slug` ; `/` est un écran neutre (le client « par défaut » de démo
+  a été supprimé) ; `AppProvider` reçoit `restaurantRef` et `tableId` de la route et est
+  remonté par `key={slug}` (session, panier, commande, profil repartent de zéro). Le QR
+  canonique `/r/<slug>?table=<id>` conserve la table dans les liens ; l'ancien `?resto=`
+  redirige. Le lien affiché par l'admin/le terminal (`restaurantAccessUrl`) et le contenu
+  du QR utilisent la même fonction `buildQrUrl` — une seule source de vérité pour l'URL.
 - **Plat indisponible : toutes les portes fermées côté client.** Règle pure
   `dishInteraction` (`services/dish.ts`) : un plat `available: false` n'est ni ouvrable
   depuis la liste, ni commandable, ni personnalisable — la fiche reste consultable par URL

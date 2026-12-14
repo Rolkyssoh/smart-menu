@@ -8,6 +8,7 @@ import { isOrderEvent } from '../services/order-events';
 import { hasUnavailableLines, unavailableLines } from '../services/unavailable';
 import { isAwaitingValidation, isValidationRefused, validationLabelKey } from '../services/validation';
 import { realtime } from '../api';
+import { restaurantPath } from '../services/paths';
 import { useApp } from '../store';
 
 function timeLabel(iso?: string): string {
@@ -19,7 +20,7 @@ export function OrderPage() {
   const { orderId } = useParams();
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { trackOrder, order, cancelOrder, cancelUnavailableLine } = useApp();
+  const { trackOrder, order, cancelOrder, cancelUnavailableLine, restaurantRef, tableId } = useApp();
   const { confirm, dialog } = useConfirm();
 
   useEffect(() => {
@@ -40,7 +41,7 @@ export function OrderPage() {
   const handleCancel = async () => {
     try {
       await cancelOrder();
-      navigate('/');
+      navigate(restaurantPath(restaurantRef, '/', tableId));
     } catch {
       // annulation refusée (déjà en préparation) : on reste sur le suivi
     }
@@ -60,7 +61,7 @@ export function OrderPage() {
       <header className="grid grid-cols-[1fr_auto_1fr] items-center px-5 pt-5">
         <button
           type="button"
-          onClick={() => navigate('/')}
+          onClick={() => navigate(restaurantPath(restaurantRef, '/', tableId))}
           aria-label={t('common.back')}
           className="flex h-9 w-9 items-center justify-center text-black"
         >
@@ -189,7 +190,7 @@ export function OrderPage() {
       <div className="mx-8 mt-3">
         <button
           type="button"
-          onClick={() => navigate(`/order/${order.id}/payment`)}
+          onClick={() => navigate(restaurantPath(restaurantRef, `/order/${order.id}/payment`, tableId))}
           className="flex w-full items-center justify-center rounded-full bg-[#053723] py-4 text-[18px] font-bold text-white shadow-[0_10px_24px_rgba(5,55,35,0.22)] transition-colors hover:bg-[#042c1c]"
         >
           {t('client.seeDetails')}
@@ -200,7 +201,7 @@ export function OrderPage() {
       <div className="mx-8 mt-1">
         <button
           type="button"
-          onClick={() => navigate('/')}
+          onClick={() => navigate(restaurantPath(restaurantRef, '/', tableId))}
           className="w-full rounded-full py-3 text-[15px] font-semibold text-[#0B1F14] transition-colors hover:text-[#053723]"
         >
           {t('client.reorder')}

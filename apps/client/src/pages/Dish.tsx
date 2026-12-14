@@ -2,8 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from '@resto-qr/i18n';
 import type { Dish as DishType } from '@resto-qr/types';
-import { api, realtime, RESTAURANT_ID } from '../api';
+import { api, realtime } from '../api';
 import { useApp, itemUnitPrice, type CartItem } from '../store';
+import { restaurantPath } from '../services/paths';
 import { DishVisual } from '../components/DishVisual';
 import {
   dishAllergens,
@@ -35,7 +36,7 @@ export function DishPage() {
   const { dishId } = useParams();
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { addToCart, isFavorite, toggleFavorite } = useApp();
+  const { addToCart, isFavorite, toggleFavorite, restaurantRef, tableId } = useApp();
 
   const [dish, setDish] = useState<DishType | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -48,14 +49,14 @@ export function DishPage() {
 
   const loadDish = useCallback(() => {
     api
-      .getMenu(RESTAURANT_ID)
+      .getMenu(restaurantRef)
       .then((menu) => {
         setDish(menu.dishes.find((item) => item.id === dishId) ?? null);
         setLoadFailed(false);
         setLoaded(true);
       })
       .catch(() => setLoadFailed(true));
-  }, [dishId]);
+  }, [dishId, restaurantRef]);
 
   useEffect(() => {
     loadDish();
@@ -88,7 +89,7 @@ export function DishPage() {
         </p>
         <button
           type="button"
-          onClick={() => navigate(-1)}
+          onClick={() => navigate(restaurantPath(restaurantRef, '/', tableId))}
           className="rounded-xl bg-forest px-4 py-2 text-sm font-bold text-cream"
         >
           {t('common.back')}
@@ -126,7 +127,7 @@ export function DishPage() {
       note: note || undefined,
     };
     addToCart(item);
-    navigate('/cart');
+    navigate(restaurantPath(restaurantRef, '/cart', tableId));
   };
 
   return (

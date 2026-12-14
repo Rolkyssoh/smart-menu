@@ -157,6 +157,14 @@ Codes de sortie de `pnpm check` :
   dans `@resto-qr/domain`. `MemoryStore` gère un menu **par restaurant**.
 - **URL publique d'un restaurant = `/r/<slug>`** (`@resto-qr/config` : `buildQrUrl`,
   `restaurantAccessUrl`, `parseQrTarget`) ; l'ancien format `?resto=<id>` reste relu.
+  Côté client PWA, **toutes** les pages sont sous `/r/<slug>/…` (`App.tsx` : routes
+  imbriquées, `RestaurantScope` + `Outlet`) ; `/` est un écran neutre (aucun restaurant
+  par défaut) et un QR historique `?resto=` y est redirigé vers `/r/<ref>`. `AppProvider`
+  reçoit `restaurantRef`/`tableId` de la route et est remonté par `key={slug}` (session,
+  panier, commande, profil repartent de zéro). Construire tout lien client avec
+  `restaurantPath(ref, '/cart', tableId)` (`apps/client/src/services/paths.ts`) ; pas de
+  constante globale `RESTAURANT_ID` ni de repli `demoRestaurantId`. L'en-tête client
+  affiche `restaurantProfile.name` (pas de marque de démo en dur).
   Côté serveur, `requireRestaurant` accepte **id ou slug** et les cas d'usage publics
   (profil, menu, session, alerte) enregistrent l'id **réel** ; les routes du personnel
   restent en id. QR : `GET /api/restaurants/:ref/qr.svg[?table=<tableId>&base=<url>]` (SVG).

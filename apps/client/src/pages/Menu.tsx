@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from '@resto-qr/i18n';
 import { EmptyState, Spinner } from '@resto-qr/ui';
 import type { Dish, Menu as MenuType } from '@resto-qr/types';
-import { api, realtime, RESTAURANT_ID } from '../api';
+import { api, realtime } from '../api';
+import { restaurantPath } from '../services/paths';
 import { useApp } from '../store';
 import { BottomNav, TopBar } from '../components/Layout';
 import { DishVisual } from '../components/DishVisual';
@@ -54,7 +55,7 @@ function CategoryChip({
 
 export function Menu() {
   const { t } = useTranslation();
-  const { addToCart, tableNumber, isFavorite, toggleFavorite } = useApp();
+  const { addToCart, tableNumber, isFavorite, toggleFavorite, restaurantRef, tableId } = useApp();
   const [menu, setMenu] = useState<MenuType | null>(null);
   const [menuError, setMenuError] = useState('');
   const [cat, setCat] = useState<string | null>(null);
@@ -64,13 +65,13 @@ export function Menu() {
   // erreur avec relance, jamais un chargement sans fin.
   /** Recharge le menu **sans vider l'écran** (rafraîchissement temps réel). */
   const reloadMenu = useCallback(() => {
-    api.getMenu(RESTAURANT_ID).then(
+    api.getMenu(restaurantRef).then(
       (loaded) => setMenu(loaded),
       (reason: unknown) => {
         setMenuError(reason instanceof Error ? reason.message : t('common.error'));
       }
     );
-  }, [t]);
+  }, [restaurantRef, t]);
 
   const loadMenu = useCallback(() => {
     setMenuError('');
@@ -194,7 +195,7 @@ export function Menu() {
                   >
                     <div className="relative overflow-hidden rounded-t-2xl">
                       <Link
-                        to={`/dish/${d.id}`}
+                        to={restaurantPath(restaurantRef, `/dish/${d.id}`, tableId)}
                         onClick={(event) => {
                           if (!action.openable) event.preventDefault();
                         }}
@@ -232,7 +233,7 @@ export function Menu() {
                       </button>
                     </div>
                     <Link
-                      to={`/dish/${d.id}`}
+                      to={restaurantPath(restaurantRef, `/dish/${d.id}`, tableId)}
                       onClick={(event) => {
                         if (!action.openable) event.preventDefault();
                       }}

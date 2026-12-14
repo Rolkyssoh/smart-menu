@@ -112,6 +112,13 @@ slug. L'admin et le terminal affichent le lien et téléchargent l'image QR (SVG
 l'adresse depuis laquelle vous travaillez (localhost, IP du réseau local ou domaine
 déployé) — `VITE_CLIENT_URL` permet de forcer une base.
 
+Côté client, **une adresse n'affiche qu'un seul restaurant** : toutes les pages de la PWA
+vivent sous `/r/<slug>` (menu, fiche plat, panier, commandes, suivi, paiement…) et la
+table du QR (`?table=<id>`) est conservée dans les liens. La racine `/` est un écran
+neutre « Scannez le QR code » — il n'y a plus de restaurant « par défaut » en local ; un
+QR historique `?resto=<id>` est redirigé vers `/r/<ref>`. Changer de restaurant (autre
+slug) repart d'une session, d'un panier et d'une commande vierges.
+
 Toute **action destructive** (suppression d'un élément de menu, archivage, désactivation
 d'un compte, annulation d'une commande, vidage du panier…) demande une confirmation dans
 une boîte de dialogue (`ConfirmDialog` / `useConfirm` de `@resto-qr/ui`).

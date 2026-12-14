@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from '@resto-qr/i18n';
 import { RestaurantLogo } from '@resto-qr/ui';
 import { useApp } from '../store';
+import { restaurantPath } from '../services/paths';
 import {
   ArrowLeftIcon,
   CartIcon,
@@ -24,8 +25,9 @@ export function TablePill({ number }: { number: number | null }) {
   );
 }
 
-/** En-tête de l'écran menu : emblème + nom de la marque + pastille table. */
+/** En-tête de l'écran menu : emblème + nom du restaurant + pastille table. */
 export function TopBar({ tableNumber }: { tableNumber: number | null }) {
+  const { t } = useTranslation();
   const { restaurantProfile } = useApp();
   return (
     <header className="flex items-center justify-between px-4 pt-3">
@@ -37,9 +39,11 @@ export function TopBar({ tableNumber }: { tableNumber: number | null }) {
           fallback={<LogoMark className="h-9 w-12 shrink-0" />}
         />
         <div>
-          <p className="text-[16px] font-bold leading-tight text-ink">Le Palais Délices</p>
+          <p className="text-[16px] font-bold leading-tight text-ink">
+            {restaurantProfile?.name ?? t('app.client')}
+          </p>
           <p className="text-[0.6rem] font-semibold leading-tight text-forest">
-            Restaurant Dar Zitoun
+            {t('client.restaurantTagline')}
           </p>
         </div>
       </div>
@@ -81,16 +85,16 @@ export function ScreenHeader({
 export type NavTab = 'menu' | 'cart' | 'orders' | 'more';
 
 const navItems = [
-  { key: 'menu', icon: HomeIcon, to: '/' },
-  { key: 'cart', icon: CartIcon, to: '/cart' },
-  { key: 'orders', icon: ReceiptIcon, to: '/orders' },
-  { key: 'more', icon: GridIcon, to: '/more' },
+  { key: 'menu', icon: HomeIcon, path: '/' },
+  { key: 'cart', icon: CartIcon, path: '/cart' },
+  { key: 'orders', icon: ReceiptIcon, path: '/orders' },
+  { key: 'more', icon: GridIcon, path: '/more' },
 ] as const;
 
 /** Barre de navigation basse (Menu / Panier / Commandes / Plus). */
 export function BottomNav({ active }: { active: NavTab }) {
   const { t } = useTranslation();
-  const { cart } = useApp();
+  const { cart, restaurantRef, tableId } = useApp();
   const labels: Record<NavTab, string> = {
     menu: t('client.menuTab'),
     cart: t('client.cartTab'),
@@ -108,7 +112,7 @@ export function BottomNav({ active }: { active: NavTab }) {
           return (
             <Link
               key={item.key}
-              to={item.to}
+              to={restaurantPath(restaurantRef, item.path, tableId)}
               className={`relative flex h-full flex-1 flex-col items-center justify-center gap-0.5 text-[0.65rem] font-medium transition-colors ${
                 isActive ? 'text-forest' : 'text-muted'
               }`}

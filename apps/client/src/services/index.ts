@@ -9,6 +9,7 @@ export * from './language';
 export * from './menu';
 export * from './network';
 export * from './order';
+export * from './paths';
 export * from './payment';
 export * from './pricing';
 export * from './privacy';

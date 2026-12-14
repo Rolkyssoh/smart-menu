@@ -1,10 +1,8 @@
 import { createApiClient, createRealtimeClient } from '@resto-qr/api-client';
-import { demoRestaurantId, demoTableId } from '@resto-qr/config';
-import { parseQrTarget } from './services/qr';
 import { getRealtimeSession } from './services/realtime-session';
 
 /**
- * Parcours de commande : **API réelle** (`/api`, proxifié vers le serveur Nest en
+ * Parcours de commande : **API réelle** (`/api`, proxifiée vers le serveur Nest en
  * développement — voir `vite.config.ts`). Le mock in-memory reste utilisé par les
  * tests unitaires, qui instancient la façade directement.
  */
@@ -17,16 +15,9 @@ export const api = createApiClient('http');
  */
 export const realtime = createRealtimeClient('http', getRealtimeSession);
 
-// Le QR code encode le restaurant (slug public, URL `/r/<slug>`, ou format historique
-// `?resto=<id>`) et la table si la gestion de table est active. Sans QR (démo), on
-// retombe sur les identifiants de démonstration ; un QR sans table active le mode
-// « sans table » (session non rattachée à une table).
-const qrTarget = parseQrTarget(window.location.href);
-
 /**
- * Identifiant public du restaurant : son **slug** (`/r/<slug>`) ou, en format historique,
- * son id. Les routes publiques de l'API acceptent les deux (`requireRestaurant` résout
- * par id puis par slug) et enregistrent toujours l'id réel (sessions, commandes, alertes).
+ * Le restaurant n'est **plus** un identifiant global calculé au chargement de la page :
+ * il vient de l'URL (`/r/:slug`, paramètre de route) et est fourni au store par
+ * `AppProvider` (`restaurantRef`). Il n'existe aucun repli sur un restaurant de
+ * démonstration : une adresse sans slug (`/`) n'affiche pas d'interface de restaurant.
  */
-export const RESTAURANT_ID = qrTarget?.restaurant ?? demoRestaurantId;
-export const TABLE_ID: string | undefined = qrTarget ? qrTarget.tableId : demoTableId;
