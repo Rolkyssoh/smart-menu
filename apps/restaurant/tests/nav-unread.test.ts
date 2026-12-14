@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Order, RealtimeEvent } from '@resto-qr/types';
 
-import { tabForEvent, tabForPath } from '../src/services/nav-unread.ts';
+import { hasPendingAlerts, tabForEvent, tabForPath } from '../src/services/nav-unread.ts';
 
 const order = { id: 'order_1', restaurantId: 'resto_1' } as Order;
 
@@ -44,4 +44,14 @@ test('chaque onglet du terminal est reconnu par son chemin', () => {
 test('un chemin hors onglet ne vise aucun onglet', () => {
   assert.equal(tabForPath('/'), null);
   assert.equal(tabForPath('/inconnu'), null);
+});
+
+test('des alertes non traitées laissent le point « Alertes » visible à la connexion', () => {
+  assert.equal(hasPendingAlerts([]), false, 'aucune alerte');
+  assert.equal(hasPendingAlerts([{ handled: true }]), false, 'toutes traitées');
+  assert.equal(
+    hasPendingAlerts([{ handled: true }, { handled: false }]),
+    true,
+    'une alerte en attente suffit'
+  );
 });

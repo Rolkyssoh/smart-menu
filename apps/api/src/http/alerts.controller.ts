@@ -23,7 +23,9 @@ export class AlertsController {
 
   @Get('restaurants/:restaurantId/alerts')
   @UseGuards(AuthGuard, RolesGuard)
-  @Roles('manager', 'server')
+  // La cuisine voit les alertes (temps réel, lecture seule) mais ne peut pas les traiter :
+  // le traitement reste réservé au service et au gérant (route `handle` ci-dessous).
+  @Roles('manager', 'server', 'kitchen')
   listAlerts(
     @Param('restaurantId') restaurantId: string,
     @CurrentUser() user: User

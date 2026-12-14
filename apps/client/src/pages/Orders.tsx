@@ -11,8 +11,16 @@ import { restaurantPath } from '../services/paths';
 export function OrdersPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { order, history, loadHistory, reorderFromOrder, trackOrder, restaurantRef, tableId } =
-    useApp();
+  const {
+    order,
+    history,
+    loadHistory,
+    reorderFromOrder,
+    trackOrder,
+    restaurantRef,
+    tableId,
+    restaurantProfile,
+  } = useApp();
 
   useEffect(() => {
     void loadHistory();
@@ -37,8 +45,15 @@ export function OrdersPage() {
     }
   };
 
-  // Historique du device, sinon la commande courante (session en cours).
-  const orders = history.length > 0 ? history : order ? [order] : [];
+  // Historique du device **de ce restaurant** (la liste ne mélange pas les restaurants),
+  // avec la commande en cours de la session toujours en tête si elle n'y figure pas.
+  const scopedHistory = restaurantProfile
+    ? history.filter((entry) => entry.restaurantId === restaurantProfile.id)
+    : history;
+  const orders =
+    order && !scopedHistory.some((entry) => entry.id === order.id)
+      ? [order, ...scopedHistory]
+      : scopedHistory;
 
   return (
     <div className="mx-auto min-h-screen max-w-md bg-cream pb-24">

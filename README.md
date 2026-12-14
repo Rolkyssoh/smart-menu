@@ -117,6 +117,13 @@ session et sa commande en cours dans le stockage local : un rechargement ou un a
 reste donc le même convive, reçoit toujours les changements de statut de sa commande et
 garde le point rouge « Commandes ».
 
+Côté terminal, le point « Alertes » est visible **dès la connexion** s'il reste des alertes
+non traitées, et la **cuisine** voit les alertes en temps réel en **lecture seule** (elle ne
+peut pas les confirmer : le bouton est remplacé par une pastille « En attente » et l'API
+refuse le traitement). Côté client, seul l'écran de **suivi** de la commande est considéré
+comme déjà à jour : un changement de statut pendant qu'on consulte la liste « Commandes » y
+allume le point.
+
 Chaque restaurant a une **URL publique unique** : `https://app.resto-qr.ma/r/<slug>`
 (`?table=<id>` pour un QR de table). Le slug est unique et validé ; l'API résout id ou
 slug. L'admin et le terminal affichent le lien et téléchargent l'image QR (SVG) servie par

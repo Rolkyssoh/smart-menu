@@ -212,13 +212,22 @@ Codes de sortie de `pnpm check` :
 - **Points rouges des barres basses = activité non vue.** `services/nav-unread.ts` de
   chaque app mappe événement → onglet et chemin → onglet : terminal `orders` ←
   `order_created`/`order_updated`, `alerts` ← `alert_created`, `menu` ← `menu_updated` ;
-  client `orders` ← événement de **la commande en cours** uniquement (hors `/orders` et
-  `/order/…`), `menu` ← `menu_updated` (hors menu et fiche plat). L'état vit dans
-  `useNavUnread` (terminal) et dans `AppProvider` (`unreadTabs`, client — il doit survivre
-  entre les pages) ; un point n'est jamais posé sur l'onglet actif et s'efface à son
-  ouverture. `BottomNav` affiche le point (`data-unread-dot`) + `aria-label` « … — Nouvelle
-  activité ». Le badge compteur du panier client est distinct et conservé. Tout nouvel
-  événement temps réel doit être mappé ici (ou explicitement ignoré).
+  client `orders` ← événement de **la commande en cours** uniquement, `menu` ←
+  `menu_updated`. Côté client, seul l'écran de **suivi** (`/order/…`) est « déjà à jour » :
+  la liste « Commandes » (`/orders`) reçoit le point (elle se rafraîchit aussi en direct) et
+  l'ouvrir le consomme, comme le suivi. Si la commande en cours est inconnue, une commande
+  de la session reçue en temps réel est adoptée. Côté terminal, des alertes **non traitées**
+  allument « Alertes » dès la connexion (`hasPendingAlerts`) et à chaque changement
+  d'onglet. L'état vit dans `useNavUnread` (terminal) et dans `AppProvider` (`unreadTabs`,
+  client — il doit survivre entre les pages) ; un point n'est jamais posé sur l'onglet actif
+  et s'efface à son ouverture. `BottomNav` affiche le point (`data-unread-dot`) + `aria-label`
+  « … — Nouvelle activité ». Le badge compteur du panier client est distinct et conservé.
+  Tout nouvel événement temps réel doit être mappé ici (ou explicitement ignoré).
+- **Alertes : la cuisine en lecture seule.** `GET /api/restaurants/:id/alerts` est ouvert à
+  `manager`, `server` et `kitchen` ; `POST /api/alerts/:id/handle` reste réservé à
+  `manager`/`server` (la cuisine reçoit 403). Dans `pages/Alerts.tsx`, `role === 'kitchen'`
+  → aucune action (pastille « En attente » non cliquable), et la garde `handle` refuse aussi
+  côté UI. Le point « Alertes » reste visible pour la cuisine (elle consulte en direct).
 - **Plat indisponible : aucune action de commande.** Règle unique `dishInteraction`
   (`apps/client/src/services/dish.ts`) : `available: false` → ni ouvert depuis la liste
   (liens neutralisés : `aria-disabled`, `tabIndex=-1`, `pointer-events-none`, `preventDefault`),

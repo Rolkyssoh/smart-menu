@@ -5,7 +5,7 @@
  * Règles pures (testées sans DOM) ; l'état « non vu » et l'effacement à l'ouverture de
  * l'onglet vivent dans `components/useNavUnread.ts`.
  */
-import type { RealtimeEvent } from '@resto-qr/types';
+import type { Alert, RealtimeEvent } from '@resto-qr/types';
 
 /** Onglets de la barre basse du terminal (voir `components/Layout.tsx`). */
 export type RestaurantTab = 'orders' | 'alerts' | 'menu' | 'manage' | 'stats';
@@ -44,4 +44,13 @@ export function tabForPath(pathname: string): RestaurantTab | null {
     default:
       return null;
   }
+}
+
+/**
+ * Reste-t-il au moins une alerte client **non traitée** ? C'est la règle du point rouge
+ * « Alertes » à la connexion : un utilisateur qui arrive sur le terminal doit voir qu'il
+ * y a des demandes en attente, même si aucune alerte n'a été créée pendant sa session.
+ */
+export function hasPendingAlerts(alerts: ReadonlyArray<Pick<Alert, 'handled'>>): boolean {
+  return alerts.some((alert) => !alert.handled);
 }

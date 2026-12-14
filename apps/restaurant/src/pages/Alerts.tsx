@@ -8,7 +8,10 @@ import { useAuth } from '../store';
 
 export function Alerts() {
   const { t } = useTranslation();
-  const { restaurantId } = useAuth();
+  const { restaurantId, role } = useAuth();
+  // La cuisine voit les alertes en temps réel mais **en lecture seule** : elle ne peut ni
+  // les traiter ni cliquer dessus (le serveur refuse aussi `POST /alerts/:id/handle`).
+  const readOnly = role === 'kitchen';
   const [alerts, setAlerts] = useState<Alert[] | null>(null);
   const [error, setError] = useState('');
 
@@ -48,6 +51,7 @@ export function Alerts() {
   }
 
   const handle = async (id: string) => {
+    if (readOnly) return;
     try {
       await api.handleAlert(id);
       await refresh();
@@ -116,6 +120,10 @@ export function Alerts() {
                     <span className="flex items-center gap-1 text-xs font-semibold text-leaf">
                       <CheckIcon className="h-4 w-4" />
                       {t('restaurant.treated')}
+                    </span>
+                  ) : readOnly ? (
+                    <span className="shrink-0 rounded-full bg-stone-100 px-3 py-1.5 text-xs font-semibold text-muted">
+                      {t('restaurant.pending')}
                     </span>
                   ) : (
                     <button

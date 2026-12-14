@@ -30,12 +30,23 @@ export function clientTabForEvent(
 }
 
 /**
- * L'écran courant est-il l'onglet « Commandes » ou le suivi de la commande
- * (`/order/:id`, `/order/:id/payment`, `/order/:id/confirmation`) ?
+ * Le client est-il sur l'écran de **suivi** de sa commande (`/order/:id`, ou la suite
+ * immédiate : paiement, confirmation) ? Là, le statut est déjà affiché en direct → pas
+ * de point rouge.
+ *
+ * La liste « Commandes » (`/orders`) n'est **pas** l'écran de suivi : un changement de
+ * statut pendant qu'on la consulte marque quand même l'onglet « Commandes » ; ouvrir la
+ * liste consomme le point (voir `isClientOrdersList`).
  */
 export function isClientOrderView(pathname: string, restaurantRef: string): boolean {
   const base = `/r/${encodeURIComponent(restaurantRef)}`;
-  return pathname === `${base}/orders` || pathname.startsWith(`${base}/order/`);
+  return pathname.startsWith(`${base}/order/`);
+}
+
+/** L'écran est-il l'onglet « Commandes » (la liste) ? L'ouvrir efface le point. */
+export function isClientOrdersList(pathname: string, restaurantRef: string): boolean {
+  const base = `/r/${encodeURIComponent(restaurantRef)}`;
+  return pathname === `${base}/orders`;
 }
 
 /** L'écran courant est-il le menu du restaurant (liste) ou la fiche d'un plat ? */

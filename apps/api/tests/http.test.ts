@@ -20,6 +20,7 @@ import { after, before, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import type {
+  Alert,
   AuthSession,
   Bill,
   Category,
@@ -748,6 +749,52 @@ test('un serveur (non gérant) ne peut pas modifier le menu (403)', async () => 
     serverToken
   );
   assert.equal(response.status, 403);
+});
+
+test('la cuisine lit les alertes mais ne peut pas les traiter (403)', async () => {
+  const adminToken = await login();
+  const suffix = Date.now();
+  const kitchenEmail = `cuisine-${suffix}@test.local`;
+  const created = await postJson(
+    '/api/admin/restaurants/resto_1/users',
+    { name: 'Cuisine Test', email: kitchenEmail, password: 'mot-de-passe-1234', role: 'kitchen' },
+    adminToken
+  );
+  assert.ok(created.ok, `création du cuisinier refusée (${created.status})`);
+  const kitchenToken = await login(kitchenEmail, 'mot-de-passe-1234');
+
+  // Alerte client non traitée dans le restaurant de démo.
+  const alertResponse = await postJson('/api/alerts', {
+    restaurantId: 'resto_1',
+    type: 'call_waiter',
+    tableNumber: 1,
+  });
+  assert.ok(alertResponse.ok, `création de l’alerte refusée (${alertResponse.status})`);
+  const alert = (await alertResponse.json()) as Alert;
+
+  const list = await get('/api/restaurants/resto_1/alerts', {
+    headers: { authorization: `Bearer ${kitchenToken}` },
+  });
+  assert.equal(list.status, 200, 'la cuisine peut lire les alertes');
+  const alerts = (await list.json()) as Alert[];
+  const mine = alerts.find((item) => item.id === alert.id);
+  assert.ok(mine, 'l’alerte est visible par la cuisine');
+  assert.equal(mine?.handled, false, 'elle est en attente');
+
+  const refused = await postJson(`/api/alerts/${alert.id}/handle`, {}, kitchenToken);
+  assert.equal(refused.status, 403, 'la cuisine ne peut pas traiter une alerte');
+
+  // Un serveur, lui, peut la traiter.
+  const serverEmail = `serveur-alertes-${suffix}@test.local`;
+  const server = await postJson(
+    '/api/admin/restaurants/resto_1/users',
+    { name: 'Serveur Alertes', email: serverEmail, password: 'mot-de-passe-1234', role: 'server' },
+    adminToken
+  );
+  assert.ok(server.ok, `création du serveur refusée (${server.status})`);
+  const serverToken = await login(serverEmail, 'mot-de-passe-1234');
+  const handled = await postJson(`/api/alerts/${alert.id}/handle`, {}, serverToken);
+  assert.equal(handled.status, 201, 'un serveur traite l’alerte');
 });
 
 test('un gérant ne peut pas modifier le menu d’un autre restaurant (403)', async () => {

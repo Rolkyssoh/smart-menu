@@ -24,6 +24,7 @@ import {
   clientTabForEvent,
   isClientMenuView,
   isClientOrderView,
+  isClientOrdersList,
   type ClientTab,
 } from './services/nav-unread';
 import { loadRestaurantProfile } from './services/branding';
@@ -462,13 +463,29 @@ export function AppProvider({
   }, [loadHistory, order, trackOrder]);
 
   // Points rouges de la barre basse : la commande en cours change (création, statut…) ou
-  // le restaurant modifie le menu. Rien n'est marqué pendant qu'on est sur l'écran
-  // concerné (suivi / liste des commandes, menu / fiche plat) ; ouvrir l'onglet efface
-  // son point. Le point est visible sur les écrans qui affichent la barre basse.
+  // le restaurant modifie le menu. Seul l'écran de **suivi** de la commande (ou le menu /
+  // la fiche plat) est considéré comme déjà à jour ; la liste « Commandes » reçoit le
+  // point quand un statut change pendant qu'on la consulte. Ouvrir l'onglet efface son
+  // point. Le point est visible sur les écrans qui affichent la barre basse.
   const currentOrderId = order?.id ?? null;
   useEffect(() => {
     return realtime.subscribe((event) => {
-      const tab = clientTabForEvent(event, currentOrderId);
+      // Commande de notre session mais « commande en cours » inconnue (rechargement sans
+      // commande mémorisée, autre onglet…) : on l'adopte pour pouvoir signaler ses
+      // changements de statut. Sans cela, le point ne saurait pas quelle commande suivre.
+      let trackedOrderId = currentOrderId;
+      if (
+        !trackedOrderId &&
+        session &&
+        (event.type === 'order_created' || event.type === 'order_updated') &&
+        event.order.sessionId === session.id
+      ) {
+        trackedOrderId = event.order.id;
+        setOrder(event.order);
+        persistCurrentOrderId(window.localStorage, restaurantRef, event.order.id);
+      }
+
+      const tab = clientTabForEvent(event, trackedOrderId);
       if (!tab) return;
       if (tab === 'orders' && isClientOrderView(location.pathname, restaurantRef)) return;
       if (tab === 'menu' && isClientMenuView(location.pathname, restaurantRef)) return;
@@ -479,11 +496,18 @@ export function AppProvider({
         return next;
       });
     });
-  }, [currentOrderId, location.pathname, restaurantRef]);
+  }, [currentOrderId, location.pathname, restaurantRef, session]);
 
   useEffect(() => {
     const seen: ClientTab[] = [];
-    if (isClientOrderView(location.pathname, restaurantRef)) seen.push('orders');
+    // Le suivi (statut affiché en direct) et la liste « Commandes » (ouverte = vue) consomment
+    // le point ; une fiche plat / le menu consomment celui du menu.
+    if (
+      isClientOrderView(location.pathname, restaurantRef) ||
+      isClientOrdersList(location.pathname, restaurantRef)
+    ) {
+      seen.push('orders');
+    }
     if (isClientMenuView(location.pathname, restaurantRef)) seen.push('menu');
     if (seen.length === 0) return;
     setUnreadTabs((current) => {

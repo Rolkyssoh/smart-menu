@@ -2,7 +2,7 @@
 
 > Fichier **vivant** : réécrit à la fin de chaque session de travail (humain ou agent).
 > Une nouvelle session le lit **avant** de toucher au code.
-> Dernière mise à jour : **2026-12-14 15:45** par **agent DSH (session harnais)**.
+> Dernière mise à jour : **2026-12-14 16:20** par **agent DSH (session harnais)**.
 
 ## 1. État vérifié (la preuve, pas l'impression)
 
@@ -19,14 +19,14 @@ RÉSULTAT : INCOMPLETE  (≈55 s)
   ✓ règles métier partagées (packages/domain)      PASS   (21)
   ✓ validation Zod des formulaires                 PASS   (8)
   ✓ tests unitaires admin                          PASS   (9)
-  ✓ tests unitaires restaurant                     PASS   (10)
-  ✓ tests unitaires client (TDD)                   PASS   (167)
+  ✓ tests unitaires restaurant                     PASS   (11)
+  ✓ tests unitaires client (TDD)                   PASS   (169)
   ✓ build API Nest (tsc → dist/api)                PASS
-  ✓ tests serveur (apps/api)                       PASS   (133)
+  ✓ tests serveur (apps/api)                       PASS   (134)
   ⚠ build (vite build x3)                          BLOCKED
 ```
 
-**387 tests.** L'ordre est volontaire : le build de l'API précède les tests serveur, car
+**391 tests.** L'ordre est volontaire : le build de l'API précède les tests serveur, car
 le test de fumée HTTP démarre la **vraie** application depuis `dist/api` (décorateurs).
 
 Serveur HTTP **exécuté** contre PostgreSQL (base `smart_menu`, migrée puis seedée) :
@@ -51,6 +51,8 @@ de test a été arrêté après vérification.
 
 | Fonctionnalité | Preuve exécutable | Statut |
 |---|---|---|
+| **Point « Alertes » à la connexion + cuisine en lecture seule** — un utilisateur qui se connecte au terminal voit le point rouge « Alertes » s'il reste des alertes non traitées (revérifié à chaque changement d'onglet) ; la cuisine reçoit les alertes en temps réel mais **ne peut pas les traiter** : la liste lui est ouverte (`GET /alerts` manager/server/kitchen), le traitement reste manager/server (`403` pour la cuisine), l'UI n'affiche plus le bouton « Confirmer » mais une pastille « En attente » | `hasPendingAlerts` (règle pure, testée : `nav-unread.test.ts` +1) ; `http.test.ts` (+1 : cuisine lit 200 + `handle` 403 + serveur traite 201) — restaurant **11/11**, API **134/134** | **done** |
+| **Point client « Commandes » : l'écran de suivi seul supprime le point** — la liste « Commandes » n'est plus considérée comme l'écran de suivi : un changement de statut pendant qu'on la consulte allume l'onglet (elle se rafraîchit aussi en direct) ; ouvrir la liste ou le suivi consomme le point ; si la commande en cours est inconnue du client, une commande de sa session reçue en temps réel est adoptée ; la liste « Commandes » ne mélange plus les restaurants et inclut la commande en cours | `client-nav-unread.test.ts` (+2 : `isClientOrderView` ≠ liste, `isClientOrdersList`) ; suite client **169/169** ; **non exercé en navigateur** | **done** |
 | **Temps réel réparé (points rouges + suivi)** — le WebSocket du personnel lit le jeton dans `sessionStorage` (là où `login` l'écrit) et non plus `localStorage` : le terminal s'authentifie enfin (`?token=`) et reçoit commandes/alertes/menu ; le client QR n'envoie que `?session=` (jamais le jeton du personnel, même sur la même origine) ; le client **reprend sa session de table et sa commande en cours** après rechargement/autre onglet (même credential temps réel → les changements de statut arrivent, d'où le point rouge « Commandes ») | `client-realtime-credentials.test.ts` (+2 : **vrai** `WebSocketRealtimeClient` + faux `window`/`WebSocket` → `?token=` depuis `sessionStorage`, `?session=` sans jeton), `client-realtime-url.test.ts` (+4), `client-session-continuity.test.ts` (+7) ; **reproduction manuelle contre le serveur compilé** (script hors dépôt) : personnel `?token=…` → `order_created` reçu ; invité `?session=…` → `order_created` + `order_updated` reçus — total **387** | **done** |
 | **Points rouges dans les barres basses** — terminal : commande créée/mise à jour → « Commandes », alerte client → « Alertes », menu modifié → « Menu » ; client : changement de statut de **la commande en cours** (hors suivi/liste) → « Commandes », `menu_updated` → « Menu ». Le point n'est pas posé sur l'onglet où l'on est, il s'efface quand on ouvre l'onglet ; la liste « Commandes » du client se rafraîchit en direct ; `aria-label` « … — Nouvelle activité » ; le compteur du panier est conservé | règles pures `tabForEvent`/`tabForPath` (terminal) et `clientTabForEvent`/`isClientOrderView`/`isClientMenuView` (client) ; `apps/restaurant/tests/nav-unread.test.ts` (+6), `apps/client/tests/client-nav-unread.test.ts` (+9) — restaurant **10/10**, client **154/154** ; **rendu non exercé en navigateur** | **done** |
 | **Une adresse client = un seul restaurant** — toutes les pages du client vit sous `/r/<slug>/…` (menu, plat, panier, commandes, suivi, paiement, confirmation, plus) ; `/` est un écran neutre « Scannez le QR code » (aucun restaurant par défaut) ; l'ancien `?resto=<id>&table=<id>` est redirigé vers `/r/<ref>?table=<id>` ; la table du QR est reportée dans chaque lien ; le provider est remonté au changement de slug (aucune fuite de session/panier/commande) ; l'en-tête affiche le **nom réel** du restaurant (plus de marque de démo en dur) | `apps/client/tests/client-restaurant-scoped-urls.test.ts` (+7 : chemins par écran, deux restos → deux URLs, table reportée, lien admin = route client, redirection `?resto=`, QR canonique) — suite client **145/145** ; typecheck 11/11 + lint ; **routage non exercé en navigateur** | **done** |
@@ -183,6 +185,20 @@ avec une vraie base PostgreSQL pour `PrismaStore`) sur une machine normale — e
 
 ## 5. Fichiers / contrats touchés (session courante)
 
+- `apps/api/src/http/alerts.controller.ts` — `GET alerts` ouvert à `kitchen` ; `POST
+  alerts/:id/handle` reste `manager`/`server`.
+- `apps/restaurant/src/services/nav-unread.ts` — `hasPendingAlerts` ; `components/useNavUnread.ts`
+  — alertes non traitées à la connexion / au changement d'onglet → point « Alertes » ;
+  `pages/Alerts.tsx` — cuisine en lecture seule (pastille « En attente », pas de bouton,
+  garde dans `handle`).
+- `apps/client/src/services/nav-unread.ts` — `isClientOrderView` = suivi/paiement uniquement,
+  + `isClientOrdersList` ; `store.tsx` — la liste « Commandes » reçoit le point, suivi et
+  liste le consomment, adoption d'une commande de la session si la commande en cours est
+  inconnue ; `pages/Orders.tsx` — historique filtré sur le restaurant + commande en cours
+  toujours listée.
+- `packages/i18n/src/index.ts` — `restaurant.pending` (FR/EN/AR/ES).
+- Tests : `apps/restaurant/tests/nav-unread.test.ts` (+1), `apps/api/tests/http.test.ts`
+  (+1), `apps/client/tests/client-nav-unread.test.ts` (+2).
 - `packages/api-client/src/realtime-url.ts` — **nouveau** : `realtimeUrlFor` (URL `/ws` :
   `?session=` prioritaire, sinon `?token=`) ; `packages/api-client/src/http.ts` — jeton lu
   dans `sessionStorage` (`storedAccessToken`), `WebSocketRealtimeClient` distingue
@@ -531,6 +547,18 @@ avec une vraie base PostgreSQL pour `PrismaStore`) sur une machine normale — e
 
 ## 6. Décisions et pièges rencontrés
 
+- **Point rouge client : reproduction en Node, pas en navigateur.** Le pipeline client a
+  été revérifié avec les **vraies** classes contre le serveur compilé (flux menu, flux
+  rechargement : `order_updated` reçu et onglet marqué). Le cas « client hors suivi »
+  signalé n'a pas pu être reproduit en Node ; les changements couvrent le cas où le client
+  est sur la **liste Commandes** (elle n'est plus considérée comme le suivi) et le cas où
+  la commande en cours est **inconnue** (adoption d'une commande de la session). Si le point
+  manque encore à l'écran : vérifier que la commande a été passée dans ce navigateur/onglet
+  (session et commande mémorisées), que le client a rechargé le bundle, et que le statut
+  changé est bien celui de la **commande en cours de la session**.
+- **Alertes cuisine** : la lecture est ouverte à la cuisine (`kitchen`), le traitement non
+  (`403`). L'UI cuisine affiche une pastille « En attente » non cliquable ; le rendez-vous
+  temps réel (liste + point) n'est pas exercé en navigateur.
 - **Temps réel : la preuve navigateur reste indirecte.** Le pipeline est vérifié de bout
   en bout avec les **vraies** classes client (`HttpApiClient.login`,
   `WebSocketRealtimeClient`) contre le serveur compilé, avec un faux `window` (jeton en
@@ -542,6 +570,18 @@ avec une vraie base PostgreSQL pour `PrismaStore`) sur une machine normale — e
   l'historique de l'appareil). Ouvrir une **ancienne** commande depuis l'historique
   remplace la commande suivie (`order`), donc le point rouge suit cette commande-ci
   jusqu'à la prochaine commande de la session.
+- **Alertes : la cuisine lit, le service traite.** `GET /api/restaurants/:id/alerts` est
+  ouvert à `manager`, `server` et `kitchen` ; `POST /api/alerts/:id/handle` reste
+  `manager`/`server` (403 pour la cuisine). L'UI cuisine remplace le bouton par une
+  pastille « En attente ».
+- **Point « Alertes » dès la connexion** : `hasPendingAlerts(listAlerts)` allume l'onglet
+  s'il reste une alerte non traitée ; revérifié à chaque changement d'onglet pour refléter
+  les alertes traitées depuis un autre terminal ; consommé sur l'onglet Alertes.
+- **Point client : seul l'écran de suivi supprime le point.** La liste « Commandes »
+  (`/orders`) n'est pas le suivi : un changement de statut pendant qu'on la consulte allume
+  l'onglet (et la liste se rafraîchit en direct) ; ouvrir le suivi ou la liste consomme le
+  point. Si la commande en cours est inconnue du client, une commande de sa session reçue
+  en temps réel est adoptée (et mémorisée). La liste est filtrée sur le restaurant courant.
 - **Credential temps réel : le jeton du personnel vit dans `sessionStorage`.** Le WebSocket
   le lit au même endroit que `HttpApiClient` (`storedAccessToken`) — l'ancien `localStorage`
   était un bug : le terminal n'était jamais authentifié (4401 en boucle, aucun événement).

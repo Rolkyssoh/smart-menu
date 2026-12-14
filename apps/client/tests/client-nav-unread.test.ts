@@ -14,6 +14,7 @@ import {
   clientTabForEvent,
   isClientMenuView,
   isClientOrderView,
+  isClientOrdersList,
 } from '../src/services/nav-unread.ts';
 
 const order = (id: string): Order => ({ id, restaurantId: 'resto_1' }) as Order;
@@ -48,17 +49,36 @@ test('une alerte (jamais poussée à un invité) ne vise aucun onglet', () => {
   assert.equal(clientTabForEvent(event, 'order_1'), null);
 });
 
-test('le suivi de commande et la liste des commandes sont des écrans « Commandes »', () => {
-  assert.equal(isClientOrderView('/r/dar-zitoun/orders', 'dar-zitoun'), true);
+test('l’écran de suivi (et paiement/confirmation) est un écran de commande déjà à jour', () => {
   assert.equal(isClientOrderView('/r/dar-zitoun/order/order_1', 'dar-zitoun'), true);
   assert.equal(isClientOrderView('/r/dar-zitoun/order/order_1/payment', 'dar-zitoun'), true);
+  assert.equal(isClientOrderView('/r/dar-zitoun/order/order_1/confirmation', 'dar-zitoun'), true);
 });
 
-test('les autres écrans du client ne sont pas des écrans « Commandes »', () => {
+test('la liste « Commandes » n’est pas l’écran de suivi : un changement de statut y marque le point', () => {
+  const onList = '/r/dar-zitoun/orders';
+
+  assert.equal(isClientOrderView(onList, 'dar-zitoun'), false, 'pas l’écran de suivi');
+  assert.equal(isClientOrdersList(onList, 'dar-zitoun'), true);
+  assert.equal(
+    clientTabForEvent(orderEvent('order_updated', 'order_1'), 'order_1'),
+    'orders',
+    'le point est marqué pour « Commandes »'
+  );
+});
+
+test('ouvrir la liste « Commandes » consomme le point ; le suivi aussi', () => {
+  assert.equal(isClientOrdersList('/r/dar-zitoun/orders', 'dar-zitoun'), true);
+  assert.equal(isClientOrdersList('/r/dar-zitoun/order/order_1', 'dar-zitoun'), false);
+  assert.equal(isClientOrdersList('/r/dar-zitoun/cart', 'dar-zitoun'), false);
+  assert.equal(isClientOrdersList('/r/autre/orders', 'dar-zitoun'), false);
+});
+
+test('les autres écrans du client ne sont pas des écrans de suivi', () => {
   assert.equal(isClientOrderView('/r/dar-zitoun', 'dar-zitoun'), false);
   assert.equal(isClientOrderView('/r/dar-zitoun/cart', 'dar-zitoun'), false);
   assert.equal(isClientOrderView('/r/dar-zitoun/more', 'dar-zitoun'), false);
-  assert.equal(isClientOrderView('/r/autre/orders', 'dar-zitoun'), false);
+  assert.equal(isClientOrderView('/r/autre/order/order_1', 'dar-zitoun'), false);
 });
 
 test('le menu et la fiche plat sont des écrans « Menu »', () => {
