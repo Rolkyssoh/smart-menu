@@ -34,10 +34,11 @@ export async function requireOpenSession(store: Store, sessionId: string): Promi
  */
 export async function createSession(
   store: Store,
-  restaurantId: string,
+  restaurantRef: string,
   tableId?: string
 ): Promise<Session> {
-  await requireRestaurant(store, restaurantId);
+  // `restaurantRef` peut être le slug public (`/r/<slug>`) : la session retient l'id réel.
+  const restaurant = await requireRestaurant(store, restaurantRef);
 
   const table = tableId ? await store.findTable(tableId) : undefined;
   if (tableId && !table) throw notFound(`Table inconnue : ${tableId}`);
@@ -45,7 +46,7 @@ export async function createSession(
   const createdAt = nowIso();
   const session: Session = {
     id: newId('session'),
-    restaurantId,
+    restaurantId: restaurant.id,
     tableId: table?.id,
     tableNumber: table?.number,
     guests: [{ id: newId('guest'), name: 'Convive 1' }],

@@ -25,6 +25,8 @@ export default function App() {
           <Routes>
             <Route path="/" element={<Menu />} />
             <Route path="/menu" element={<Menu />} />
+            {/* URL publique canonique d'un restaurant : /r/<slug> (lue par api.ts). */}
+            <Route path="/r/:slug" element={<Menu />} />
             <Route path="/dish/:dishId" element={<DishPage />} />
             <Route path="/cart" element={<CartPage />} />
             <Route path="/orders" element={<OrdersPage />} />

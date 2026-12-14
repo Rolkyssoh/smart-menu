@@ -25,13 +25,16 @@
     "@nestjs/core": "^11.0.0",
     "@nestjs/platform-express": "^11.0.0",
     "@prisma/client": "^6.2.0",
+    "@resto-qr/config": "workspace:*",
     "@resto-qr/domain": "workspace:*",
     "@resto-qr/types": "workspace:*",
+    "qrcode": "^1.5.4",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
     "ws": "^8.18.0"
   },
   "devDependencies": {
+    "@types/qrcode": "^1.5.5",
     "@types/ws": "^8.5.13",
     "prisma": "^6.2.0"
   }

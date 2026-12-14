@@ -90,14 +90,14 @@ const tables: Table[] = [
     id: 'table_1',
     restaurantId: restaurant.id,
     number: 1,
-    qrCodeUrl: 'https://app.resto-qr.local/r/dar-zitoun?table=1',
+    qrCodeUrl: 'https://app.resto-qr.ma/r/dar-zitoun?table=1',
     status: 'free',
   },
   {
     id: 'table_8',
     restaurantId: restaurant.id,
     number: 8,
-    qrCodeUrl: 'https://app.resto-qr.local/r/dar-zitoun?table=8',
+    qrCodeUrl: 'https://app.resto-qr.ma/r/dar-zitoun?table=8',
     status: 'free',
   },
 ];

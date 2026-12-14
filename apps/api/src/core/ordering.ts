@@ -311,14 +311,15 @@ export async function requestPayment(
  * par sa table, ou à défaut par son numéro de commande (QR unique).
  */
 export async function createAlert(store: Store, payload: CreateAlertPayload): Promise<Alert> {
-  await requireRestaurant(store, payload.restaurantId);
+  // Le client peut envoyer le slug public : l'alerte est rattachée à l'id réel.
+  const restaurant = await requireRestaurant(store, payload.restaurantId);
   if (payload.tableNumber == null && payload.orderNumber == null) {
     throw badRequest('Alerte sans identifiant (table ou numéro de commande)');
   }
 
   const alert: Alert = {
     id: newId('alert'),
-    restaurantId: payload.restaurantId,
+    restaurantId: restaurant.id,
     type: payload.type,
     tableNumber: payload.tableNumber,
     orderNumber: payload.orderNumber,

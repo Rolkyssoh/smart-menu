@@ -29,6 +29,7 @@ function Toggle({ on, onClick }: { on: boolean; onClick: () => void }) {
 export function Manage() {
   const { t } = useTranslation();
   const { restaurantId } = useAuth();
+  const [slug, setSlug] = useState<string | null>(null);
   const [dishes, setDishes] = useState<Dish[]>([]);
   const [tables, setTables] = useState<TableType[]>([]);
   const [staff, setStaff] = useState<User[]>([]);
@@ -43,14 +44,16 @@ export function Manage() {
     if (!restaurantId) return;
     setError('');
     try {
-      const [menu, tbs, us] = await Promise.all([
+      const [menu, tbs, us, profile] = await Promise.all([
         api.getMenu(restaurantId),
         api.listTables(restaurantId),
         api.listUsers(restaurantId),
+        api.getRestaurantProfile(restaurantId),
       ]);
       setDishes(menu.dishes);
       setTables(tbs);
       setStaff(us);
+      setSlug(profile.slug);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t('common.error'));
     } finally {
@@ -106,6 +109,9 @@ export function Manage() {
     );
   }
 
+  // Identifiant public : le slug (URL lisible `/r/<slug>`) ; l'id reste accepté en repli.
+  const restaurantRef = slug ?? restaurantId ?? '';
+
   return (
     <div className="px-5">
       <h1 className="text-2xl font-bold text-ink">{t('restaurant.manage')}</h1>
@@ -116,14 +122,27 @@ export function Manage() {
           <h2 className="mb-2 text-sm font-bold text-ink">{t('restaurant.clientAccess')}</h2>
           <div className="rounded-2xl border border-tan bg-white p-4 shadow-sm">
             <a
-              href={restaurantAccessUrl(restaurantId)}
+              href={restaurantAccessUrl(restaurantRef)}
               target="_blank"
               rel="noreferrer"
               className="break-all text-sm font-semibold text-forest underline"
             >
-              {restaurantAccessUrl(restaurantId)}
+              {restaurantAccessUrl(restaurantRef)}
             </a>
             <p className="mt-1 text-xs text-muted">{t('restaurant.clientAccessHint')}</p>
+            <a
+              href={`/api/restaurants/${restaurantRef}/qr.svg`}
+              download={`qr-${restaurantRef}.svg`}
+              title={t('restaurant.qrCode')}
+              className="mt-3 inline-flex items-center gap-3 rounded-xl border border-tan p-2 text-xs font-semibold text-ink"
+            >
+              <img
+                src={`/api/restaurants/${restaurantRef}/qr.svg`}
+                alt={t('restaurant.qrCode')}
+                className="h-16 w-16 rounded bg-white"
+              />
+              {t('restaurant.qrCodeDownload')}
+            </a>
           </div>
         </section>
       )}
@@ -159,6 +178,16 @@ export function Manage() {
             >
               <p className="text-lg font-bold text-ink">{tb.number}</p>
               <p className="text-[0.65rem] text-muted">{t('restaurant.table')}</p>
+              {restaurantRef && (
+                <a
+                  href={`/api/restaurants/${restaurantRef}/qr.svg?table=${tb.id}`}
+                  download={`qr-${restaurantRef}-table-${tb.number}.svg`}
+                  title={t('restaurant.qrCode')}
+                  className="mt-1 inline-block text-[0.65rem] font-semibold text-forest underline"
+                >
+                  {t('restaurant.qrCode')}
+                </a>
+              )}
             </div>
           ))}
         </div>

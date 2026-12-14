@@ -102,6 +102,11 @@ pour le personnel (filtré par restaurant) et `?session=<id>` pour le client QR 
 s'y abonnent (`createRealtimeClient('http')`) et se rafraîchissent en direct, avec
 reconnexion automatique côté client.
 
+Chaque restaurant a une **URL publique unique** : `https://app.resto-qr.ma/r/<slug>`
+(`?table=<id>` pour un QR de table). Le slug est unique et validé ; l'API résout id ou
+slug. L'admin et le terminal affichent le lien et téléchargent l'image QR (SVG) servie par
+`GET /api/restaurants/:ref/qr.svg`.
+
 ## Choix techniques
 
 - **pnpm 11** : `nodeLinker: hoisted` et `onlyBuiltDependencies` dans

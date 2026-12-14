@@ -369,16 +369,29 @@ export function Restaurants() {
                   <p className="font-semibold">{restaurant.name}</p>
                   <p className="text-sm text-slate-500">
                     <a
-                      href={restaurantAccessUrl(restaurant.id)}
+                      href={restaurantAccessUrl(restaurant.slug)}
                       target="_blank"
                       rel="noreferrer"
                       className="break-all text-forest underline"
                     >
-                      {restaurantAccessUrl(restaurant.id)}
+                      {restaurantAccessUrl(restaurant.slug)}
                     </a>
                     {' · '}
                     {restaurant.currency}
                   </p>
+                  <a
+                    href={`/api/restaurants/${restaurant.slug}/qr.svg`}
+                    download={`qr-${restaurant.slug}.svg`}
+                    title={t('admin.qrCode')}
+                    className="mt-1 inline-flex items-center gap-2 text-xs font-normal text-slate-500 underline"
+                  >
+                    <img
+                      src={`/api/restaurants/${restaurant.slug}/qr.svg`}
+                      alt={t('admin.qrCode')}
+                      className="h-9 w-9 rounded border border-slate-200 bg-white"
+                    />
+                    {t('admin.qrCode')}
+                  </a>
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">

@@ -237,7 +237,7 @@ const tables: Table[] = Array.from({ length: 8 }, (_, i) => ({
   id: `table_${i + 1}`,
   restaurantId: restaurant.id,
   number: i + 1,
-  qrCodeUrl: `https://app.resto-qr.local/r/${restaurant.slug}?table=${i + 1}`,
+  qrCodeUrl: `https://app.resto-qr.ma/r/${restaurant.slug}?table=${i + 1}`,
   status: 'free',
 }));
 
@@ -748,7 +748,7 @@ class MockApiClient implements ApiClient {
       id: id('table'),
       restaurantId,
       number,
-      qrCodeUrl: `https://app.resto-qr.local/r/${store.restaurant.slug}?table=${number}`,
+      qrCodeUrl: `https://app.resto-qr.ma/r/${store.restaurant.slug}?table=${number}`,
       status: 'free',
     };
     store.tables.push(table);

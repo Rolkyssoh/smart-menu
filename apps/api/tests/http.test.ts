@@ -475,3 +475,55 @@ test('un logo compressé est écrit sur disque et servi par son URL courte', asy
   const bytes = Buffer.from(await image.arrayBuffer());
   assert.equal(bytes.subarray(1, 4).toString('latin1'), 'PNG', 'signature PNG intacte');
 });
+
+// ---------------------------------------------------------------------------
+// URL publique par slug (/r/<slug>) : l'API résout slug ou id
+// ---------------------------------------------------------------------------
+
+test('le profil et le menu répondent au slug public et renvoient l’id réel', async () => {
+  const profileResponse = await get('/api/restaurants/dar-zitoun');
+  assert.equal(profileResponse.status, 200);
+  const profile = (await profileResponse.json()) as RestaurantProfile;
+  assert.equal(profile.id, 'resto_1');
+  assert.equal(profile.slug, 'dar-zitoun');
+
+  const menuResponse = await get('/api/restaurants/dar-zitoun/menu');
+  assert.equal(menuResponse.status, 200);
+  const menu = (await menuResponse.json()) as Menu;
+  assert.equal(menu.restaurantId, 'resto_1', 'le menu porte l’id réel, pas le slug');
+});
+
+test('une session ouverte depuis le slug retient l’id réel du restaurant', async () => {
+  const response = await postJson('/api/restaurants/dar-zitoun/sessions', { tableId: 'table_1' });
+  assert.equal(response.status, 201, 'Nest renvoie 201 à la création');
+
+  const session = (await response.json()) as Session;
+  assert.equal(session.restaurantId, 'resto_1');
+
+  const order = await orderInSession(session.id);
+  assert.equal(order.restaurantId, 'resto_1', 'la commande est rattachée au restaurant réel');
+});
+
+test('un slug inconnu renvoie 404 (aucun repli silencieux)', async () => {
+  const response = await get('/api/restaurants/restaurant-inexistant/menu');
+  assert.equal(response.status, 404);
+});
+
+test('l’image QR du restaurant est servie en SVG', async () => {
+  const response = await get('/api/restaurants/dar-zitoun/qr.svg');
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type') ?? '', /image\/svg\+xml/);
+
+  const svg = await response.text();
+  assert.match(svg, /<svg[\s>]/);
+});
+
+test('le QR d’une table inconnue est refusé (400)', async () => {
+  const response = await get('/api/restaurants/dar-zitoun/qr.svg?table=table_inconnue');
+  assert.equal(response.status, 400);
+});
+
+test('le QR d’une table existante est servi', async () => {
+  const response = await get('/api/restaurants/dar-zitoun/qr.svg?table=table_1');
+  assert.equal(response.status, 200);
+});

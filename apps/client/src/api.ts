@@ -17,10 +17,16 @@ export const api = createApiClient('http');
  */
 export const realtime = createRealtimeClient('http', getRealtimeSession);
 
-// Le QR code encode le restaurant (et la table si la gestion de table est active).
-// Sans QR (démo), on retombe sur les identifiants de démonstration ; un QR sans
-// table active le mode « sans table » (session non rattachée à une table).
-const qrTarget = parseQrTarget(window.location.search);
+// Le QR code encode le restaurant (slug public, URL `/r/<slug>`, ou format historique
+// `?resto=<id>`) et la table si la gestion de table est active. Sans QR (démo), on
+// retombe sur les identifiants de démonstration ; un QR sans table active le mode
+// « sans table » (session non rattachée à une table).
+const qrTarget = parseQrTarget(window.location.href);
 
-export const RESTAURANT_ID = qrTarget?.restaurantId ?? demoRestaurantId;
+/**
+ * Identifiant public du restaurant : son **slug** (`/r/<slug>`) ou, en format historique,
+ * son id. Les routes publiques de l'API acceptent les deux (`requireRestaurant` résout
+ * par id puis par slug) et enregistrent toujours l'id réel (sessions, commandes, alertes).
+ */
+export const RESTAURANT_ID = qrTarget?.restaurant ?? demoRestaurantId;
 export const TABLE_ID: string | undefined = qrTarget ? qrTarget.tableId : demoTableId;

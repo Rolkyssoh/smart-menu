@@ -38,38 +38,69 @@ export const clientBaseUrl: string =
 export const QR_RESTAURANT_PARAM = 'resto';
 export const QR_TABLE_PARAM = 'table';
 
-/** Cible encodée par un QR code d'accès. */
+/**
+ * Cible encodée par un QR code d'accès.
+ *
+ * Format **canonique** : `https://<base>/r/<slug>?table=<tableId>`.
+ * Le format historique `?resto=<id>` reste relu par `parseQrTarget` (compatibilité).
+ */
 export interface QrTarget {
-  restaurantId: string;
+  /** Slug public du restaurant (`/r/<slug>`), ou id en format historique `?resto=<id>`. */
+  restaurant: string;
   tableId?: string;
 }
 
-/** Extrait la cible d'un QR code (URL complète ou paramètres seuls). */
+/**
+ * Extrait la cible d'un QR code (URL complète, chemin `/r/<slug>`, ou paramètres seuls).
+ *
+ * Accepte deux écritures :
+ *  - canonique : `.../r/<slug>?table=<tableId>` ;
+ *  - historique : `...?resto=<id>&table=<tableId>`.
+ */
 export function parseQrTarget(raw: string): QrTarget | null {
   const trimmed = raw.trim();
   if (trimmed === '') return null;
 
-  const search = trimmed.includes('?')
-    ? trimmed.slice(trimmed.indexOf('?') + 1)
-    : trimmed.replace(/^\?/, '');
+  let pathname = '';
+  let search = '';
+
+  if (trimmed.startsWith('?')) {
+    search = trimmed;
+  } else if (!trimmed.includes('/') && !trimmed.includes('?')) {
+    // Paramètres seuls, sans base : `resto=…&table=…`.
+    search = `?${trimmed}`;
+  } else {
+    try {
+      const url = new URL(trimmed, 'https://placeholder.invalid');
+      pathname = url.pathname;
+      search = url.search;
+    } catch {
+      return null;
+    }
+  }
+
   const params = new URLSearchParams(search);
 
-  const restaurantId = params.get(QR_RESTAURANT_PARAM)?.trim();
-  if (!restaurantId) return null;
+  const fromPath = /(?:^|\/)r\/([^/]+)\/?$/.exec(pathname)?.[1];
+  const restaurant = (fromPath ? decodeURIComponent(fromPath) : params.get(QR_RESTAURANT_PARAM) ?? '')
+    .trim();
+  if (!restaurant) return null;
 
   const tableId = params.get(QR_TABLE_PARAM)?.trim() || undefined;
-  return tableId ? { restaurantId, tableId } : { restaurantId };
+  return tableId ? { restaurant, tableId } : { restaurant };
 }
 
-/** Construit l'URL à encoder dans un QR code (côté restaurant). */
+/** Construit l'URL à encoder dans un QR code : `<base>/r/<slug>[?table=<id>]`. */
 export function buildQrUrl(target: QrTarget, base: string = clientBaseUrl): string {
   const url = new URL(base);
-  url.searchParams.set(QR_RESTAURANT_PARAM, target.restaurantId);
+  url.pathname = `${url.pathname.replace(/\/+$/, '')}/r/${encodeURIComponent(target.restaurant)}`;
   if (target.tableId) url.searchParams.set(QR_TABLE_PARAM, target.tableId);
+  else url.searchParams.delete(QR_TABLE_PARAM);
+  url.hash = '';
   return url.toString();
 }
 
 /** URL d'accès au menu d'un restaurant (sans table) : affichée au gérant et à l'admin. */
-export function restaurantAccessUrl(restaurantId: string, base?: string): string {
-  return buildQrUrl({ restaurantId }, base);
+export function restaurantAccessUrl(restaurant: string, base?: string): string {
+  return buildQrUrl({ restaurant }, base);
 }

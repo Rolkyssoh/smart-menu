@@ -139,6 +139,12 @@ Codes de sortie de `pnpm check` :
   Interdits dans le code exécuté par les tests : paramètres-propriétés
   (`constructor(readonly x: number)`), `enum`, `namespace`, décorateurs. Aussi :
   les imports internes d'un module exécuté par Node doivent porter l'extension `.ts`.
+- **URL publique d'un restaurant = `/r/<slug>`** (`@resto-qr/config` : `buildQrUrl`,
+  `restaurantAccessUrl`, `parseQrTarget`) ; l'ancien format `?resto=<id>` reste relu.
+  Côté serveur, `requireRestaurant` accepte **id ou slug** et les cas d'usage publics
+  (profil, menu, session, alerte) enregistrent l'id **réel** ; les routes du personnel
+  restent en id. QR : `GET /api/restaurants/:ref/qr.svg[?table=<tableId>]` (SVG, base
+  `CLIENT_URL` sinon domaine de production — un QR est fait pour être imprimé).
 - **Temps réel = WebSocket brut, pas socket.io.** Deux credentials :
   `/ws?token=<jeton>` (personnel, vérifié par `AuthCore`) et `/ws?session=<id>` (client
   QR **anonyme** — sa session de table fait office de credential). Tout passe en query :

@@ -2,7 +2,7 @@
 
 > Fichier **vivant** : réécrit à la fin de chaque session de travail (humain ou agent).
 > Une nouvelle session le lit **avant** de toucher au code.
-> Dernière mise à jour : **2026-12-13 21:00** par **agent DSH (session harnais)**.
+> Dernière mise à jour : **2026-12-14 09:55** par **agent DSH (session harnais)**.
 
 ## 1. État vérifié (la preuve, pas l'impression)
 
@@ -21,11 +21,11 @@ RÉSULTAT : GREEN  (≈40 s)
   ✓ tests unitaires admin                          PASS   (4)
   ✓ tests unitaires client (TDD)                   PASS   (118)
   ✓ build API Nest (tsc → dist/api)                PASS
-  ✓ tests serveur (apps/api)                       PASS   (85)
+  ✓ tests serveur (apps/api)                       PASS   (94)
   ✓ build (vite build x3)                          PASS (3/3 apps)
 ```
 
-**265 tests.** L'ordre est volontaire : le build de l'API précède les tests serveur, car
+**275 tests.** L'ordre est volontaire : le build de l'API précède les tests serveur, car
 le test de fumée HTTP démarre la **vraie** application depuis `dist/api` (décorateurs).
 
 Serveur HTTP **exécuté** contre PostgreSQL (base `smart_menu`, migrée puis seedée) :
@@ -82,6 +82,8 @@ de test a été arrêté après vérification.
 | **PWA client en temps réel** : la page de suivi s'abonne au canal avec sa **session de table** comme credential (`/ws?session=…`), rafraîchit la commande à chaque `order_updated`, et ne reçoit jamais les alertes du personnel | `apps/api/tests/realtime-access.test.ts` (7 cas, dont invité) + `http.test.ts` (invité : sa commande, pas celle d'une autre table, session inconnue → 4401) ; `apps/client/tests/client-realtime-order-tracking.test.ts` (3 cas) — suite API **80/80** | **done** |
 | **Logo allégé au téléversement** : recompression navigateur (512 px de côté, WebP q=0.85, SVG intact), poids réel affiché dans le formulaire, fichier source accepté jusqu'à 10 Mo (au lieu de 512 Ko) | `apps/admin/tests/image-resize.test.ts` (5 cas : ratio, jamais d'agrandissement, formatage du poids, limites) | **done** |
 | **Plafond serveur du logo** : data URL > 200 000 caractères → `413 logo_too_large` ; type non supporté → `400 logo_invalid` | `apps/api/tests/logo.test.ts` (4 cas) + `http.test.ts` (logo brut refusé, logo compressé accepté **et** exposé par le profil public) | **done** |
+| **URL publique par restaurant = `/r/<slug>`** : `buildQrUrl`/`restaurantAccessUrl`/`parseQrTarget` basculent sur le **slug** (l'ancien `?resto=<id>` reste relu) ; le serveur résout **id ou slug** dans `requireRestaurant` et stocke toujours l'id réel (session, commande, alerte) ; le client lit l'URL complète et a une route `/r/:slug` | `apps/client/tests/client-qr-code-access.test.ts` (9 cas) + `http.test.ts` (profil/menu par slug renvoient l'id réel, session ouverte depuis le slug, slug inconnu → 404) | **done** |
+| **Image QR imprimable** : `GET /api/restaurants/:ref/qr.svg[?table=<tableId>]` (SVG, correction d'erreur M), encodant exactement l'URL affichée ; téléchargeable depuis l'admin et « Gérer » (QR restaurant + QR par table) | `apps/api/tests/qr.test.ts` (3 cas : contenu encodé, base `CLIENT_URL`, rendu SVG) + `http.test.ts` (SVG servi, table inconnue → 400) ; `qrcode` ajouté à l'API | **done** |
 | **Logo stocké en fichier (fin de la data URL en base)** : le contrôleur admin convertit l'image reçue en **fichier content-addressed** et n'enregistre qu'une URL courte `/api/uploads/logos/<hash>.<ext>`, servie en statique par l'API (donc derrière le proxy `/api`) | `apps/api/tests/logo-storage.test.ts` (5 cas : types, 400/413, nom content-addressed) + `http.test.ts` (création → URL courte → `GET` **200** avec signature PNG intacte) ; fichier réel observé sur disque (70 o) | **done** |
 
 Le cœur serveur n'importe **rien** hors `@resto-qr/types` et `@resto-qr/domain` : aucun
@@ -117,8 +119,9 @@ disque local) : le stockage est content-addressed, donc chaque changement de log
 l'ancien fichier. Une suppression à la mise à jour suffit en mono-instance ; le stockage
 objet est la vraie réponse pour un déploiement multi-instances.
 
-**Ensuite** : valider en navigateur le temps réel et l'upload de logo de bout en bout
-(proxy `/ws`, reconnexion, écriture disque) sur une machine normale.
+**Ensuite** : valider en navigateur le temps réel, l'upload de logo et un **QR scanné**
+(ouvrir `/r/<slug>` depuis un téléphone) sur une machine normale — et définir `CLIENT_URL`
+dans `apps/api/.env` si le QR doit pointer vers `http://localhost:5173` en dev.
 
 ## 5. Fichiers / contrats touchés (session courante)
 
@@ -161,6 +164,27 @@ objet est la vraie réponse pour un déploiement multi-instances.
 - `apps/api/tests/events.test.ts`, `realtime-access.test.ts` — **nouveaux** ;
   `apps/api/tests/http.test.ts` — 3 cas de bout en bout ajoutés (jeton, événement en
   direct, isolation).
+- `packages/config/src/index.ts` — `QrTarget.restaurant` (slug canonique ou id historique),
+  `buildQrUrl` → `/r/<slug>?table=`, `parseQrTarget` relit `/r/<slug>` et `?resto=` (chemin
+  seul, URL complète, paramètres seuls).
+- `apps/api/src/core/menu.ts` — `requireRestaurant` résout **id puis slug** ; `getMenu` et
+  `listTables` travaillent sur l'id résolu.
+- `apps/api/src/core/sessions.ts`, `ordering.ts` — session et alerte enregistrent l'id
+  réel même si le client a envoyé le slug.
+- `apps/api/src/http/menu.controller.ts` — `GET /api/restaurants/:ref/qr.svg` (SVG).
+- `apps/api/src/http/qr.ts` — **nouveau** : base `CLIENT_URL` (sinon prod), `qrAccessUrl`,
+  `renderQrSvg` (`qrcode`).
+- `apps/api/package.json` — dépendances `@resto-qr/config`, `qrcode` (+ `@types/qrcode`).
+- `apps/client/src/api.ts`, `apps/client/src/App.tsx` — lecture de l'URL complète
+  (`window.location.href`), route `/r/:slug`.
+- `apps/admin/src/pages/Restaurants.tsx`, `apps/restaurant/src/pages/Manage.tsx` — URL en
+  slug, QR restaurant (et QR par table côté terminal) ; le terminal charge le profil pour
+  récupérer le slug.
+- `packages/i18n/src/index.ts` — `admin.qrCode`, `restaurant.qrCode`,
+  `restaurant.qrCodeDownload` (4 langues).
+- `apps/api/src/seed.ts`, `packages/api-client/src/mock.ts` — hôtes `.local` des
+  `qrCodeUrl` alignés sur `app.resto-qr.ma`.
+- `apps/api/tests/qr.test.ts` — **nouveau**, 3 cas ; `http.test.ts` — 6 cas slug/QR.
 - `apps/api/src/http/logo-storage.ts` — **nouveau** : décodage data URL (400/413), nom
   content-addressed, écriture disque, URL publique `/api/uploads/logos/…` ;
   `uploadsDirectory()` (`UPLOADS_DIR` surchargeable).
@@ -310,6 +334,16 @@ objet est la vraie réponse pour un déploiement multi-instances.
 
 ## 6. Décisions et pièges rencontrés
 
+- **Le slug devient l'identifiant public, l'id reste l'identifiant interne.** Le client
+  envoie le slug aux routes publiques ; `requireRestaurant` résout **id puis slug** et
+  les écritures (session, commande, alerte) enregistrent l'id réel. Le format historique
+  `?resto=<id>` reste relu (QR déjà imprimés), le seed/mock sont alignés sur `/r/<slug>`.
+  Une route `/r/:slug` côté client rend l'URL lisible et explicite.
+- **Un QR encode l'URL affichée, jamais une autre** : le contenu passe par `buildQrUrl`
+  (même fonction que l'UI) ; la base est `CLIENT_URL` sinon le domaine de production —
+  un QR destiné à l'impression ne doit pas pointer vers localhost. Rendu **SVG**
+  (vectoriel, imprimable à toute taille) avec correction d'erreur M ; `?table=` vérifie
+  que la table appartient bien au restaurant.
 - **Logo stocké en fichier, plus en base.** Le client continue d'envoyer une data URL
   compressée (aucun changement d'UX) ; le contrôleur la décode, l'écrit dans
   `UPLOADS_DIR/logos` et enregistre `/api/uploads/logos/<hash>.<ext>`. Le nom est le hash

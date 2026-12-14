@@ -2,13 +2,24 @@
  * Menu, disponibilité des plats et plan de salle.
  * Routes : `packages/api-client/src/http.ts` (GET menu, PATCH availability, GET tables).
  */
-import { Body, Controller, Get, Inject, Param, Patch, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Header,
+  Inject,
+  Param,
+  Patch,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import type { Menu, RestaurantProfile, Table, User } from '@resto-qr/types';
 import { AuthCore } from '../core/auth.ts';
 import { badRequest } from '../core/errors.ts';
 import type { ApiCore } from '../core/index.ts';
 import { API_CORE, AUTH_CORE } from './api-core.provider.ts';
 import { AuthGuard, CurrentUser, Roles, RolesGuard } from './auth.ts';
+import { renderQrSvg } from './qr.ts';
 
 @Controller('api/restaurants/:restaurantId')
 export class MenuController {
@@ -26,6 +37,28 @@ export class MenuController {
   @Get('menu')
   getMenu(@Param('restaurantId') restaurantId: string): Promise<Menu> {
     return this.core.getMenu(restaurantId);
+  }
+
+  /**
+   * Image QR d'accès (SVG, imprimable) — contenu : l'URL publique `/r/<slug>`.
+   * Accepte l'id ou le slug en paramètre ; encode toujours le **slug** (URL canonique).
+   * `?table=<tableId>` produit le QR de la table (vérifiée dans ce restaurant).
+   */
+  @Get('qr.svg')
+  @Header('Content-Type', 'image/svg+xml; charset=utf-8')
+  @Header('Cache-Control', 'public, max-age=3600')
+  async qr(
+    @Param('restaurantId') restaurantId: string,
+    @Query('table') tableId?: string
+  ): Promise<string> {
+    const profile = await this.core.getRestaurantProfile(restaurantId);
+    if (tableId) {
+      const tables = await this.core.listTables(restaurantId);
+      if (!tables.some((table) => table.id === tableId)) {
+        throw badRequest(`Table inconnue : ${tableId}`);
+      }
+    }
+    return renderQrSvg(profile.slug, tableId);
   }
 
   @Patch('dishes/:dishId/availability')
