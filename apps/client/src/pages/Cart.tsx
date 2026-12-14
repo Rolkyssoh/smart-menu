@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from '@resto-qr/i18n';
-import { EmptyState } from '@resto-qr/ui';
+import { EmptyState, useConfirm } from '@resto-qr/ui';
 import { BottomNav } from '../components/Layout';
 import { DishVisual } from '../components/DishVisual';
 import {
@@ -25,6 +25,7 @@ export function CartPage() {
   const navigate = useNavigate();
   const { cart, changeQuantity, clearCart, placeOrder } = useApp();
   const [submitting, setSubmitting] = useState(false);
+  const { confirm, dialog } = useConfirm();
 
   const { subtotal, tax, total } = cartTotals(cart);
 
@@ -56,8 +57,16 @@ export function CartPage() {
           {cart.length > 0 ? (
             <button
               type="button"
-              onClick={clearCart}
-              aria-label="Vider le panier"
+              onClick={() =>
+                confirm({
+                  title: t('client.clearCartConfirm'),
+                  message: t('client.clearCartMessage'),
+                  confirmLabel: t('client.clearCart'),
+                  cancelLabel: t('common.cancel'),
+                  onConfirm: clearCart,
+                })
+              }
+              aria-label={t('client.clearCart')}
               className="flex h-9 w-9 items-center justify-center text-black"
             >
               <TrashIcon className="h-6 w-6" />
@@ -124,7 +133,19 @@ export function CartPage() {
                         <div className="flex items-center gap-3">
                           <button
                             type="button"
-                            onClick={() => changeQuantity(i, -1)}
+                            onClick={() => {
+                              // Décrémenter à 1 supprime la ligne : c'est une suppression.
+                              if (it.quantity <= 1) {
+                                confirm({
+                                  title: t('client.removeItemConfirm', { name: it.dish.name.fr }),
+                                  confirmLabel: t('common.remove'),
+                                  cancelLabel: t('common.cancel'),
+                                  onConfirm: () => changeQuantity(i, -1),
+                                });
+                              } else {
+                                changeQuantity(i, -1);
+                              }
+                            }}
                             aria-label="Moins"
                             className="flex h-9 w-9 items-center justify-center rounded-full bg-[#F4EFEA] text-black"
                           >
@@ -191,6 +212,7 @@ export function CartPage() {
       </main>
 
       <BottomNav active="cart" />
+      {dialog}
     </div>
   );
 }

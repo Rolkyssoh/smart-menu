@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from '@resto-qr/i18n';
 import { restaurantAccessUrl } from '@resto-qr/config';
-import { Badge, Card, PasswordInput, RestaurantLogo, Spinner } from '@resto-qr/ui';
+import { Badge, Card, PasswordInput, RestaurantLogo, Spinner, useConfirm } from '@resto-qr/ui';
 import type { CreateRestaurantPayload, Currency, Restaurant, UpdateRestaurantPayload, User } from '@resto-qr/types';
 import { api } from '../api';
 import { AddressAutocomplete } from '../components/AddressAutocomplete';
@@ -52,6 +52,7 @@ export function Restaurants() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [saving, setSaving] = useState(false);
+  const { confirm, dialog } = useConfirm();
 
   const refresh = useCallback(async () => {
     setError('');
@@ -145,9 +146,9 @@ export function Restaurants() {
     }
   };
 
-  const changeArchivedState = async (restaurant: Restaurant) => {
+  const changeArchivedState = (restaurant: Restaurant) => {
     const archived = Boolean(restaurant.archivedAt);
-    if (archived || window.confirm(`${t('admin.archiveRestaurant')} · ${restaurant.name}?`)) {
+    const run = async () => {
       setError('');
       try {
         if (archived) await api.restoreRestaurant(restaurant.id);
@@ -156,7 +157,19 @@ export function Restaurants() {
       } catch (reason) {
         setError(reason instanceof Error ? reason.message : t('common.error'));
       }
+    };
+    // Restaurer n'est pas destructif : pas de confirmation. Archiver, si.
+    if (archived) {
+      void run();
+      return;
     }
+    confirm({
+      title: t('admin.archiveRestaurantConfirm', { name: restaurant.name }),
+      message: t('admin.archiveRestaurantMessage'),
+      confirmLabel: t('admin.archiveRestaurant'),
+      cancelLabel: t('common.cancel'),
+      onConfirm: run,
+    });
   };
 
   const openUsers = async (restaurant: Restaurant) => {
@@ -200,16 +213,30 @@ export function Restaurants() {
     }
   };
 
-  const toggleUser = async (user: User) => {
+  const toggleUser = (user: User) => {
     if (!usersRestaurant) return;
-    try {
-      const updated = await api.updateRestaurantUser(usersRestaurant.id, user.id, {
-        active: !user.active,
-      });
-      setUsers((current) => current.map((item) => (item.id === user.id ? updated : item)));
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : t('common.error'));
+    const run = async () => {
+      try {
+        const updated = await api.updateRestaurantUser(usersRestaurant.id, user.id, {
+          active: !user.active,
+        });
+        setUsers((current) => current.map((item) => (item.id === user.id ? updated : item)));
+      } catch (reason) {
+        setError(reason instanceof Error ? reason.message : t('common.error'));
+      }
+    };
+    // Réactiver n'est pas destructif ; désactiver déconnecte le compte : on confirme.
+    if (!user.active) {
+      void run();
+      return;
     }
+    confirm({
+      title: t('admin.deactivateUserConfirm', { name: user.name }),
+      message: t('admin.deactivateUserMessage'),
+      confirmLabel: t('admin.deactivateUser'),
+      cancelLabel: t('common.cancel'),
+      onConfirm: run,
+    });
   };
 
   const setField = <K extends keyof RestaurantForm>(key: K, value: RestaurantForm[K]) => {
@@ -404,7 +431,7 @@ export function Restaurants() {
                 <button type="button" onClick={() => void openUsers(restaurant)} className="rounded-lg border px-3 py-1.5 text-sm">
                   {t('admin.users')}
                 </button>
-                <button type="button" onClick={() => void changeArchivedState(restaurant)} className="rounded-lg border px-3 py-1.5 text-sm">
+                <button type="button" onClick={() => changeArchivedState(restaurant)} className="rounded-lg border px-3 py-1.5 text-sm">
                   {restaurant.archivedAt ? t('admin.restoreRestaurant') : t('admin.archiveRestaurant')}
                 </button>
               </div>
@@ -425,7 +452,7 @@ export function Restaurants() {
             {users.map((user) => (
               <li key={user.id} className="flex items-center justify-between gap-3 py-2 text-sm">
                 <span>{user.name} · {user.email ?? '—'} · {t(`roles.${user.role}`)}</span>
-                <button type="button" onClick={() => void toggleUser(user)} className="text-forest underline">
+                <button type="button" onClick={() => toggleUser(user)} className="text-forest underline">
                   {user.active ? t('restaurant.accountActive') : t('restaurant.accountInactive')}
                 </button>
               </li>
@@ -462,6 +489,7 @@ export function Restaurants() {
           </form>}
         </Card>
       )}
+      {dialog}
     </div>
   );
 }

@@ -110,6 +110,10 @@ Chaque restaurant a une **URL publique unique** : `https://app.resto-qr.ma/r/<sl
 slug. L'admin et le terminal affichent le lien et téléchargent l'image QR (SVG) servie par
 `GET /api/restaurants/:ref/qr.svg`.
 
+Toute **action destructive** (suppression d'un élément de menu, archivage, désactivation
+d'un compte, annulation d'une commande, vidage du panier…) demande une confirmation dans
+une boîte de dialogue (`ConfirmDialog` / `useConfirm` de `@resto-qr/ui`).
+
 Le **gérant du restaurant** gère son menu depuis le terminal, onglet « Menu » : CRUD des
 catégories, des plats (prix, catégorie, ingrédients, photo) et des ingrédients
 (prix du supplément, retrait possible, allergène). Depuis le formulaire d'un plat, un

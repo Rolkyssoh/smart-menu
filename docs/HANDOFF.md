@@ -2,7 +2,7 @@
 
 > Fichier **vivant** : réécrit à la fin de chaque session de travail (humain ou agent).
 > Une nouvelle session le lit **avant** de toucher au code.
-> Dernière mise à jour : **2026-12-14 11:40** par **agent DSH (session harnais)**.
+> Dernière mise à jour : **2026-12-14 12:10** par **agent DSH (session harnais)**.
 
 ## 1. État vérifié (la preuve, pas l'impression)
 
@@ -51,6 +51,7 @@ de test a été arrêté après vérification.
 
 | Fonctionnalité | Preuve exécutable | Statut |
 |---|---|---|
+| **Pop-up de confirmation pour toutes les actions destructives** : `ConfirmDialog` + `useConfirm()` partagés dans `@resto-qr/ui` ; plus aucun `window.confirm` ; couvre les suppressions qui n'en avaient pas | Inventaire : client (vider le panier, retirer une ligne à quantité 1, retirer un convive, annuler une commande, retirer une ligne indisponible), terminal (supprimer catégorie/plat/ingrédient, refuser une commande), admin (archiver un restaurant, désactiver un compte) ; typecheck 11/11 + lint ; **rendu non exercé en navigateur** | **done** |
 | **Temps réel du menu** : toute écriture (catégorie, plat, disponibilité, ingrédient) publie `menu_updated { restaurantId }` ; le client (menu + fiche plat) et le terminal (Menu + Gestion) rechargent en direct ; un invité le reçoit pour **son** restaurant, les autres restaurants rien | `events.test.ts` (+4 : catégorie, dispo/plats/ingrédients, slug → id réel, mutation refusée = silence), `realtime-access.test.ts` (invité : menu de son restaurant, pas d'un autre), `http.test.ts` (WS : client + personnel prévenus, autre restaurant isolé), client `isMenuUpdated` (+2) — total **335** | **done** |
 | **Créer un ingrédient depuis le formulaire de plat** : bouton « Ajouter un ingrédient » dans le formulaire de plat, qui ouvre **le même** formulaire d'ingrédient (`IngredientForm` partagé), l'enregistre, se referme et **sélectionne** l'ingrédient créé | `apps/restaurant/tests/menu-form.test.ts` (4 cas : ajout, pas de doublon, ordre/source intacte, cocher/décocher) — suite restaurant **4/4** (nouvelle étape du `pnpm check`) ; **non exercé en navigateur** | **done** |
 | **Photo de plat, même comportement que le logo** : champ image (choisir / retirer / aperçu / poids réel) qui recompresse dans le navigateur (512 px WebP via `@resto-qr/ui`, partagé avec le logo) ; le serveur stocke la data URL en fichier content-addressed et renvoie `/api/uploads/dishes/<hash>.<ext>` | `http.test.ts` (photo → URL courte servie + signature PNG, `photoUrl: null` efface, photo brute → 413 `photo_too_large`) ; `apps/admin/tests/image-resize.test.ts` importe désormais `@resto-qr/ui` ; suite API **120/120** | **done** |
@@ -100,6 +101,9 @@ calcul de prix n'y est réécrit, aucun framework n'est requis pour le tester.
 
 ## 3. Ce qui est cassé, incomplet ou bloqué
 
+- **Pop-up de confirmation non exercé en navigateur** (build Vite bloqué) : le composant
+  `ConfirmDialog`/`useConfirm` est typé et linté, mais le rendu, le focus et les clics
+  (Échap, fond, Annuler/Confirmer) restent à vérifier visuellement.
 - **Temps réel du menu = signal de rechargement** : `menu_updated` ne porte que
   `restaurantId` (pas de diff) ; chaque écran rappelle `getMenu` / `listIngredients`. Le
   panier client garde son instantané (prix et ingrédients figés à l'ajout) ; le serveur
@@ -156,6 +160,16 @@ avec une vraie base PostgreSQL pour `PrismaStore`) sur une machine normale — e
 
 ## 5. Fichiers / contrats touchés (session courante)
 
+- `packages/ui/src/confirm.tsx` — **nouveau** : `ConfirmDialog` (`role="alertdialog"`,
+  `aria-modal`, focus sur « Annuler », Échap/clic sur le fond) + `useConfirm()` ;
+  exporté par `packages/ui/src/index.ts`.
+- Écrans branchés : `apps/restaurant/src/pages/MenuAdmin.tsx` (3 suppressions),
+  `Orders.tsx` (refuser une commande), `apps/admin/src/pages/Restaurants.tsx` (archiver,
+  désactiver un compte), `apps/client/src/pages/Cart.tsx` (vider, retirer une ligne à
+  quantité 1), `More.tsx` (retirer un convive), `Order.tsx` (annuler la commande, retirer
+  une ligne indisponible). `window.confirm` supprimé partout.
+- `packages/i18n/src/index.ts` — clés de confirmation (`client.*`, `admin.*`,
+  `restaurant.menuDeleteMessage`, `restaurant.refuseOrder*`) en FR/EN/AR/ES.
 - `packages/types/src/index.ts` — `RealtimeEvent` : + `menu_updated { restaurantId }`.
 - `apps/api/src/core/index.ts` — la façade publie `menu_updated` après chaque écriture du
   menu (id réel résolu depuis le slug) ; `apps/api/src/http/realtime-access.ts` — l'invité
@@ -427,6 +441,11 @@ avec une vraie base PostgreSQL pour `PrismaStore`) sur une machine normale — e
 
 ## 6. Décisions et pièges rencontrés
 
+- **Un pop-up unique pour toutes les actions destructives** : `ConfirmDialog` + `useConfirm`
+  dans `@resto-qr/ui`, jamais `window.confirm`. Focus initial sur « Annuler », Échap et clic
+  sur le fond ferment, bouton de confirmation rouge (`tone="danger"`). Les bascules
+  réversibles (favori, disponibilité d'un plat, langue) en sont exclues, ainsi que les
+  restaurations (restaurer un restaurant, réactiver un compte).
 - **Un seul type d'événement pour le menu** : `menu_updated { restaurantId }` est un signal
   « recharge le menu », pas un diff. Les écrans rappellent l'API (source de vérité) : robuste
   aux écritures multiples, rien à dupliquer côté client.

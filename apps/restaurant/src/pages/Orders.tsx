@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from '@resto-qr/i18n';
-import { EmptyState, Spinner, StatusBadge } from '@resto-qr/ui';
+import { EmptyState, Spinner, StatusBadge, useConfirm } from '@resto-qr/ui';
 import type { Order, OrderStatus } from '@resto-qr/types';
 import { api, realtime } from '../api';
 import { useAuth } from '../store';
@@ -47,6 +47,7 @@ export function Orders() {
   const [orders, setOrders] = useState<Order[] | null>(null);
   const [filter, setFilter] = useState<OrderStatus | 'all'>('all');
   const [error, setError] = useState('');
+  const { confirm, dialog } = useConfirm();
 
   const refresh = useCallback(async () => {
     if (!restaurantId) return;
@@ -222,7 +223,15 @@ export function Orders() {
                     {o.status === 'received' && (role === 'kitchen' || role === 'manager') && (
                       <button
                         type="button"
-                        onClick={() => transition(o, 'refused')}
+                        onClick={() =>
+                          confirm({
+                            title: t('restaurant.refuseOrderConfirm', { number: o.number }),
+                            message: t('restaurant.refuseOrderMessage'),
+                            confirmLabel: t('restaurant.refuse'),
+                            cancelLabel: t('common.cancel'),
+                            onConfirm: () => transition(o, 'refused'),
+                          })
+                        }
                         className="rounded-full border border-red-200 bg-white px-4 py-2 text-sm font-semibold text-red-600"
                       >
                         {t('restaurant.refuse')}
@@ -235,6 +244,7 @@ export function Orders() {
           })
         )}
       </ul>
+      {dialog}
     </div>
   );
 }

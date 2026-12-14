@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from '@resto-qr/i18n';
-import { EmptyState, Spinner } from '@resto-qr/ui';
+import { EmptyState, Spinner, useConfirm } from '@resto-qr/ui';
 import {
   ALLERGEN_VALUES,
   categoryFormSchema,
@@ -339,6 +339,7 @@ function DishesSection({
   const [form, setForm] = useState<DishFormState | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const [addingIngredient, setAddingIngredient] = useState(false);
+  const { confirm, dialog } = useConfirm();
   const formOpen = form !== null;
   const editingId = form?.id ?? null;
 
@@ -423,10 +424,17 @@ function DishesSection({
     if (ok) closeForm();
   };
 
-  const remove = async (dish: Dish) => {
-    if (!window.confirm(t('restaurant.menuDeleteDishConfirm', { name: dish.name.fr }))) return;
-    const ok = await mutate(() => api.deleteDish(restaurantId, dish.id));
-    if (ok && form?.id === dish.id) closeForm();
+  const remove = (dish: Dish) => {
+    confirm({
+      title: t('restaurant.menuDeleteDishConfirm', { name: dish.name.fr }),
+      message: t('restaurant.menuDeleteMessage'),
+      confirmLabel: t('restaurant.menuDelete'),
+      cancelLabel: t('common.cancel'),
+      onConfirm: async () => {
+        const ok = await mutate(() => api.deleteDish(restaurantId, dish.id));
+        if (ok && form?.id === dish.id) closeForm();
+      },
+    });
   };
 
   const knownCategoryIds = new Set(categories.map((category) => category.id));
@@ -646,7 +654,7 @@ function DishesSection({
                           dish={dish}
                           busy={busy}
                           onEdit={() => startEdit(dish)}
-                          onDelete={() => void remove(dish)}
+                          onDelete={() => remove(dish)}
                         />
                       </li>
                     ))}
@@ -667,7 +675,7 @@ function DishesSection({
                       dish={dish}
                       busy={busy}
                       onEdit={() => startEdit(dish)}
-                      onDelete={() => void remove(dish)}
+                      onDelete={() => remove(dish)}
                     />
                   </li>
                 ))}
@@ -676,6 +684,7 @@ function DishesSection({
           )}
         </div>
       )}
+      {dialog}
     </div>
   );
 }
@@ -766,6 +775,7 @@ function CategoriesSection({
   const [newPosition, setNewPosition] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
+  const { confirm, dialog } = useConfirm();
 
   const add = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -806,11 +816,16 @@ function CategoriesSection({
     if (ok) cancelRename();
   };
 
-  const remove = async (category: Category) => {
-    if (!window.confirm(t('restaurant.menuDeleteCategoryConfirm', { name: category.name.fr }))) {
-      return;
-    }
-    await mutate(() => api.deleteCategory(restaurantId, category.id));
+  const remove = (category: Category) => {
+    confirm({
+      title: t('restaurant.menuDeleteCategoryConfirm', { name: category.name.fr }),
+      message: t('restaurant.menuDeleteMessage'),
+      confirmLabel: t('restaurant.menuDelete'),
+      cancelLabel: t('common.cancel'),
+      onConfirm: async () => {
+        await mutate(() => api.deleteCategory(restaurantId, category.id));
+      },
+    });
   };
 
   return (
@@ -920,6 +935,7 @@ function CategoriesSection({
           ))}
         </ul>
       )}
+      {dialog}
     </div>
   );
 }
@@ -1189,15 +1205,19 @@ function IngredientsSection({
   const [target, setTarget] = useState<string | null | undefined>(undefined);
   const editing = target ? ingredients.find((ingredient) => ingredient.id === target) : undefined;
   const ordered = sortedIngredients(ingredients);
+  const { confirm, dialog } = useConfirm();
 
-  const remove = async (ingredient: Ingredient) => {
-    if (
-      !window.confirm(t('restaurant.menuDeleteIngredientConfirm', { name: ingredient.name.fr }))
-    ) {
-      return;
-    }
-    const ok = await mutate(() => api.deleteIngredient(restaurantId, ingredient.id));
-    if (ok && target === ingredient.id) setTarget(undefined);
+  const remove = (ingredient: Ingredient) => {
+    confirm({
+      title: t('restaurant.menuDeleteIngredientConfirm', { name: ingredient.name.fr }),
+      message: t('restaurant.menuDeleteMessage'),
+      confirmLabel: t('restaurant.menuDelete'),
+      cancelLabel: t('common.cancel'),
+      onConfirm: async () => {
+        const ok = await mutate(() => api.deleteIngredient(restaurantId, ingredient.id));
+        if (ok && target === ingredient.id) setTarget(undefined);
+      },
+    });
   };
 
   return (
@@ -1291,6 +1311,7 @@ function IngredientsSection({
           ))}
         </ul>
       )}
+      {dialog}
     </div>
   );
 }

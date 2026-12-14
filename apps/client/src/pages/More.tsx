@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useTranslation, setLanguage, type LanguageCode } from '@resto-qr/i18n';
+import { useConfirm } from '@resto-qr/ui';
 import type { AlertType } from '@resto-qr/types';
 import { BottomNav, ScreenHeader, TablePill } from '../components/Layout';
 import { BellIcon, CupIcon } from '../components/Icons';
@@ -17,6 +18,7 @@ export function MorePage() {
     useApp();
   const [sent, setSent] = useState<AlertType | null>(null);
   const [billTotal, setBillTotal] = useState<number | null>(null);
+  const { confirm, dialog } = useConfirm();
   const current = (i18n.language as LanguageCode) ?? 'fr';
 
   const changeLanguage = (language: LanguageCode) => {
@@ -103,7 +105,14 @@ export function MorePage() {
                 {index > 0 && canRemoveGuest(guests) && (
                   <button
                     type="button"
-                    onClick={() => void removeGuest(guest.id).catch(() => {})}
+                    onClick={() =>
+                      confirm({
+                        title: t('client.removeDinerConfirm', { name: guest.name }),
+                        confirmLabel: t('common.remove'),
+                        cancelLabel: t('common.cancel'),
+                        onConfirm: () => removeGuest(guest.id),
+                      })
+                    }
                     aria-label={`Retirer ${guest.name}`}
                     className="ml-1 flex h-6 w-6 items-center justify-center rounded-full border border-tan text-xs text-muted"
                   >
@@ -159,6 +168,7 @@ export function MorePage() {
       </div>
 
       <BottomNav active="more" />
+      {dialog}
     </div>
   );
 }

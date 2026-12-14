@@ -171,6 +171,16 @@ Codes de sortie de `pnpm check` :
   restaurant, et jamais les alertes. Consommateurs : client `Menu.tsx` + `Dish.tsx`,
   terminal `MenuAdmin.tsx` + `Manage.tsx`, plus `Orders.tsx`/`Alerts.tsx`/`Order.tsx` pour
   les commandes. Les apps Vite qui consomment le canal proxifient `/ws` avec `ws: true`.
+- **Toute action destructive passe par un pop-up de confirmation.** Composant partagé
+  `ConfirmDialog` + hook `useConfirm()` dans `@resto-qr/ui` (`src/confirm.tsx`) :
+  `confirm({ title, message?, confirmLabel, cancelLabel, onConfirm })`, puis `{dialog}`
+  une fois dans le JSX de l'écran. **Jamais de `window.confirm`.** Couverts : suppression
+  catégorie/plat/ingrédient (terminal), refus d'une commande, archivage d'un restaurant et
+  désactivation d'un compte (admin), vidage du panier, retrait d'une ligne (quantité 1 ou
+  ligne indisponible), retrait d'un convive et annulation d'une commande (client). Les
+  bascules réversibles (favori, disponibilité d'un plat, langue) ne demandent pas de
+  confirmation. Le dialogue a `role="alertdialog"`, focus initial sur « Annuler », Échap
+  et clic sur le fond ferment.
 - **Images (logo, photo de plat) : recompressées, puis stockées en fichier — jamais en
   base.** La compression est partagée dans `@resto-qr/ui` (`src/image.ts` :
   `compressImageFile` 512 px WebP q=0.85, SVG intact, `fitWithin`, `formatBytes`) ; le

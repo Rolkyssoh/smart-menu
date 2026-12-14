@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from '@resto-qr/i18n';
+import { useConfirm } from '@resto-qr/ui';
 import { ArrowLeftIcon, CheckIcon, TableIcon, UtensilsIcon } from '../components/Icons';
 import { canCancelOrder, orderTimeline } from '../services/order';
 import { isOrderEvent } from '../services/order-events';
@@ -19,6 +20,7 @@ export function OrderPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { trackOrder, order, cancelOrder, cancelUnavailableLine } = useApp();
+  const { confirm, dialog } = useConfirm();
 
   useEffect(() => {
     if (!orderId) return;
@@ -107,7 +109,14 @@ export function OrderPage() {
               </p>
               <button
                 type="button"
-                onClick={() => void handleRemoveLine(line.id)}
+                onClick={() =>
+                  confirm({
+                    title: t('client.removeLineConfirm', { name: line.dishName }),
+                    confirmLabel: t('common.remove'),
+                    cancelLabel: t('common.cancel'),
+                    onConfirm: () => handleRemoveLine(line.id),
+                  })
+                }
                 className="mt-2 rounded-full bg-[#B3261E] px-4 py-1.5 text-xs font-semibold text-white"
               >
                 {t('client.removeLine')}
@@ -203,13 +212,22 @@ export function OrderPage() {
         <div className="mx-8 mt-1">
           <button
             type="button"
-            onClick={() => void handleCancel()}
+            onClick={() =>
+              confirm({
+                title: t('client.cancelOrderConfirm'),
+                message: t('client.cancelOrderMessage'),
+                confirmLabel: t('client.confirmCancelOrder'),
+                cancelLabel: t('client.keepOrder'),
+                onConfirm: handleCancel,
+              })
+            }
             className="w-full rounded-full py-3 text-[15px] font-semibold text-[#9A9A9A] transition-colors hover:text-[#6B6259]"
           >
             {t('client.cancelOrder')}
           </button>
         </div>
       )}
+      {dialog}
     </div>
   );
 }
