@@ -18,7 +18,14 @@ import type {
   RestaurantProfile,
   Session,
 } from '@resto-qr/types';
-import { api } from './api';
+import { useLocation } from 'react-router-dom';
+import { api, realtime } from './api';
+import {
+  clientTabForEvent,
+  isClientMenuView,
+  isClientOrderView,
+  type ClientTab,
+} from './services/nav-unread';
 import { loadRestaurantProfile } from './services/branding';
 import { setRealtimeSession } from './services/realtime-session';
 import { getOrCreateDeviceId, resolveDeviceIdentity } from './services/device';
@@ -67,6 +74,8 @@ interface AppState {
   removeGuest: (guestId: string) => Promise<void>;
   cart: CartItem[];
   order: Order | null;
+  /** Onglets de la barre basse portant une activité non vue (point rouge). */
+  unreadTabs: ReadonlySet<ClientTab>;
   startSession: () => Promise<void>;
   addToCart: (item: CartItem) => void;
   updateCartItem: (index: number, item: CartItem) => void;
@@ -132,6 +141,8 @@ export function AppProvider({
   const [isReturningDevice, setIsReturningDevice] = useState(false);
   const [activeGuestId, setActiveGuestId] = useState<string | null>(null);
   const [restaurantProfile, setRestaurantProfile] = useState<RestaurantProfile | null>(null);
+  const [unreadTabs, setUnreadTabs] = useState<ReadonlySet<ClientTab>>(() => new Set());
+  const location = useLocation();
   const sessionStarted = useRef(false);
 
   // Identité visuelle du restaurant (logo enregistré par l'admin), lue sur l'API.
@@ -394,6 +405,39 @@ export function AppProvider({
     }
   }, [loadHistory, order, trackOrder]);
 
+  // Points rouges de la barre basse : la commande en cours change (création, statut…) ou
+  // le restaurant modifie le menu. Rien n'est marqué pendant qu'on est sur l'écran
+  // concerné (suivi / liste des commandes, menu / fiche plat) ; ouvrir l'onglet efface
+  // son point. Le point est visible sur les écrans qui affichent la barre basse.
+  const currentOrderId = order?.id ?? null;
+  useEffect(() => {
+    return realtime.subscribe((event) => {
+      const tab = clientTabForEvent(event, currentOrderId);
+      if (!tab) return;
+      if (tab === 'orders' && isClientOrderView(location.pathname, restaurantRef)) return;
+      if (tab === 'menu' && isClientMenuView(location.pathname, restaurantRef)) return;
+      setUnreadTabs((current) => {
+        if (current.has(tab)) return current;
+        const next = new Set(current);
+        next.add(tab);
+        return next;
+      });
+    });
+  }, [currentOrderId, location.pathname, restaurantRef]);
+
+  useEffect(() => {
+    const seen: ClientTab[] = [];
+    if (isClientOrderView(location.pathname, restaurantRef)) seen.push('orders');
+    if (isClientMenuView(location.pathname, restaurantRef)) seen.push('menu');
+    if (seen.length === 0) return;
+    setUnreadTabs((current) => {
+      if (!seen.some((tab) => current.has(tab))) return current;
+      const next = new Set(current);
+      for (const tab of seen) next.delete(tab);
+      return next;
+    });
+  }, [location.pathname, restaurantRef]);
+
   const value = useMemo<AppState>(
     () => ({
       restaurantRef,
@@ -408,6 +452,7 @@ export function AppProvider({
       removeGuest,
       cart,
       order,
+      unreadTabs,
       deviceId,
       isReturningDevice,
       startSession,
@@ -443,6 +488,7 @@ export function AppProvider({
       removeGuest,
       cart,
       order,
+      unreadTabs,
       deviceId,
       isReturningDevice,
       startSession,

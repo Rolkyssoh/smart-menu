@@ -94,7 +94,7 @@ const navItems = [
 /** Barre de navigation basse (Menu / Panier / Commandes / Plus). */
 export function BottomNav({ active }: { active: NavTab }) {
   const { t } = useTranslation();
-  const { cart, restaurantRef, tableId } = useApp();
+  const { cart, restaurantRef, tableId, unreadTabs } = useApp();
   const labels: Record<NavTab, string> = {
     menu: t('client.menuTab'),
     cart: t('client.cartTab'),
@@ -109,10 +109,12 @@ export function BottomNav({ active }: { active: NavTab }) {
           const Icon = item.icon;
           const isActive = active === item.key;
           const showBadge = item.key === 'cart' && cart.length > 0;
+          const hasNews = unreadTabs.has(item.key);
           return (
             <Link
               key={item.key}
               to={restaurantPath(restaurantRef, item.path, tableId)}
+              aria-label={hasNews ? `${labels[item.key]} — ${t('common.newActivity')}` : undefined}
               className={`relative flex h-full flex-1 flex-col items-center justify-center gap-0.5 text-[0.65rem] font-medium transition-colors ${
                 isActive ? 'text-forest' : 'text-muted'
               }`}
@@ -123,6 +125,13 @@ export function BottomNav({ active }: { active: NavTab }) {
                   <span className="absolute -right-2 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-terracotta px-1 text-[0.6rem] font-bold text-white">
                     {cart.length}
                   </span>
+                )}
+                {hasNews && (
+                  <span
+                    aria-hidden="true"
+                    data-unread-dot={item.key}
+                    className="absolute -right-1.5 -top-1 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white"
+                  />
                 )}
               </span>
               {labels[item.key]}

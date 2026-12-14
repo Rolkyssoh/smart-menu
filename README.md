@@ -105,6 +105,12 @@ automatique côté client. Une modification du menu (catégorie, plat, disponibi
 ingrédient) est donc visible **immédiatement** chez tous les clients et terminaux du
 restaurant, sans rechargement de page.
 
+Les **barres de navigation basses** (client et terminal) affichent un **point rouge** sur
+l'onglet concerné quand un événement arrive alors que l'utilisateur n'est pas sur l'écran
+correspondant : nouvelle commande ou statut modifié → « Commandes », alerte client →
+« Alertes », menu modifié → « Menu » ; côté client, seule la commande **en cours** du
+client déclenche le point sur « Commandes ». Le point disparaît dès qu'on ouvre l'onglet.
+
 Chaque restaurant a une **URL publique unique** : `https://app.resto-qr.ma/r/<slug>`
 (`?table=<id>` pour un QR de table). Le slug est unique et validé ; l'API résout id ou
 slug. L'admin et le terminal affichent le lien et téléchargent l'image QR (SVG) servie par

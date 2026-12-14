@@ -194,6 +194,16 @@ Codes de sortie de `pnpm check` :
   bascules réversibles (favori, disponibilité d'un plat, langue) ne demandent pas de
   confirmation. Le dialogue a `role="alertdialog"`, focus initial sur « Annuler », Échap
   et clic sur le fond ferment.
+- **Points rouges des barres basses = activité non vue.** `services/nav-unread.ts` de
+  chaque app mappe événement → onglet et chemin → onglet : terminal `orders` ←
+  `order_created`/`order_updated`, `alerts` ← `alert_created`, `menu` ← `menu_updated` ;
+  client `orders` ← événement de **la commande en cours** uniquement (hors `/orders` et
+  `/order/…`), `menu` ← `menu_updated` (hors menu et fiche plat). L'état vit dans
+  `useNavUnread` (terminal) et dans `AppProvider` (`unreadTabs`, client — il doit survivre
+  entre les pages) ; un point n'est jamais posé sur l'onglet actif et s'efface à son
+  ouverture. `BottomNav` affiche le point (`data-unread-dot`) + `aria-label` « … — Nouvelle
+  activité ». Le badge compteur du panier client est distinct et conservé. Tout nouvel
+  événement temps réel doit être mappé ici (ou explicitement ignoré).
 - **Plat indisponible : aucune action de commande.** Règle unique `dishInteraction`
   (`apps/client/src/services/dish.ts`) : `available: false` → ni ouvert depuis la liste
   (liens neutralisés : `aria-disabled`, `tabIndex=-1`, `pointer-events-none`, `preventDefault`),

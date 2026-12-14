@@ -5,6 +5,7 @@ import { PasswordInput, Spinner } from '@resto-qr/ui';
 import { loginFormSchema } from '@resto-qr/validation';
 import { AuthProvider, useAuth } from './store';
 import { BottomNav, RestaurantHeader } from './components/Layout';
+import { useNavUnread } from './components/useNavUnread';
 import { LogoMark } from './components/Icons';
 import { Orders } from './pages/Orders';
 import { Alerts } from './pages/Alerts';
@@ -89,6 +90,7 @@ function Login() {
 
 function Layout() {
   const { role } = useAuth();
+  const unread = useNavUnread();
   if (!role) return null;
   const manager = role === 'manager';
 
@@ -105,7 +107,7 @@ function Layout() {
           <Route path="*" element={<Navigate to="/orders" />} />
         </Routes>
       </main>
-      <BottomNav />
+      <BottomNav unread={unread} />
     </div>
   );
 }

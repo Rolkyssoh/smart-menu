@@ -2,7 +2,7 @@
 
 > Fichier **vivant** : réécrit à la fin de chaque session de travail (humain ou agent).
 > Une nouvelle session le lit **avant** de toucher au code.
-> Dernière mise à jour : **2026-12-14 14:40** par **agent DSH (session harnais)**.
+> Dernière mise à jour : **2026-12-14 15:20** par **agent DSH (session harnais)**.
 
 ## 1. État vérifié (la preuve, pas l'impression)
 
@@ -19,14 +19,14 @@ RÉSULTAT : INCOMPLETE  (≈55 s)
   ✓ règles métier partagées (packages/domain)      PASS   (21)
   ✓ validation Zod des formulaires                 PASS   (8)
   ✓ tests unitaires admin                          PASS   (9)
-  ✓ tests unitaires restaurant                     PASS   (4)
-  ✓ tests unitaires client (TDD)                   PASS   (145)
+  ✓ tests unitaires restaurant                     PASS   (10)
+  ✓ tests unitaires client (TDD)                   PASS   (154)
   ✓ build API Nest (tsc → dist/api)                PASS
   ✓ tests serveur (apps/api)                       PASS   (133)
   ⚠ build (vite build x3)                          BLOCKED
 ```
 
-**359 tests.** L'ordre est volontaire : le build de l'API précède les tests serveur, car
+**374 tests.** L'ordre est volontaire : le build de l'API précède les tests serveur, car
 le test de fumée HTTP démarre la **vraie** application depuis `dist/api` (décorateurs).
 
 Serveur HTTP **exécuté** contre PostgreSQL (base `smart_menu`, migrée puis seedée) :
@@ -51,6 +51,7 @@ de test a été arrêté après vérification.
 
 | Fonctionnalité | Preuve exécutable | Statut |
 |---|---|---|
+| **Points rouges dans les barres basses** — terminal : commande créée/mise à jour → « Commandes », alerte client → « Alertes », menu modifié → « Menu » ; client : changement de statut de **la commande en cours** (hors suivi/liste) → « Commandes », `menu_updated` → « Menu ». Le point n'est pas posé sur l'onglet où l'on est, il s'efface quand on ouvre l'onglet ; la liste « Commandes » du client se rafraîchit en direct ; `aria-label` « … — Nouvelle activité » ; le compteur du panier est conservé | règles pures `tabForEvent`/`tabForPath` (terminal) et `clientTabForEvent`/`isClientOrderView`/`isClientMenuView` (client) ; `apps/restaurant/tests/nav-unread.test.ts` (+6), `apps/client/tests/client-nav-unread.test.ts` (+9) — restaurant **10/10**, client **154/154** ; **rendu non exercé en navigateur** | **done** |
 | **Une adresse client = un seul restaurant** — toutes les pages du client vit sous `/r/<slug>/…` (menu, plat, panier, commandes, suivi, paiement, confirmation, plus) ; `/` est un écran neutre « Scannez le QR code » (aucun restaurant par défaut) ; l'ancien `?resto=<id>&table=<id>` est redirigé vers `/r/<ref>?table=<id>` ; la table du QR est reportée dans chaque lien ; le provider est remonté au changement de slug (aucune fuite de session/panier/commande) ; l'en-tête affiche le **nom réel** du restaurant (plus de marque de démo en dur) | `apps/client/tests/client-restaurant-scoped-urls.test.ts` (+7 : chemins par écran, deux restos → deux URLs, table reportée, lien admin = route client, redirection `?resto=`, QR canonique) — suite client **145/145** ; typecheck 11/11 + lint ; **routage non exercé en navigateur** | **done** |
 | **Plat indisponible : plus aucune action possible** — liste : carte grisée + badge « Indisponible », clic sur la carte (photo et texte) neutralisé (liens `aria-disabled`, `tabIndex=-1`, `pointer-events-none`, `preventDefault`), « + » désactivé ; fiche (URL directe) : bandeau + photo grisée, « - », « + », « Ajouter au panier » désactivés, ingrédients/note bloqués via `<fieldset disabled>`, `add()` gardé ; bascule en direct par `menu_updated` | règle pure `dishInteraction` (3 capacités : ouvrable / commandable / personnalisable) ; `client-dish-details.test.ts` (+2) et `client-menu-browsing.test.ts` (+1 : un plat indisponible reste listé) — suite client **138/138** ; **rendu non exercé en navigateur** | **done** |
 | **Photo d'un plat affichée aussi dans le panier** : la source d'image est décidée par une règle unique — photo du plat (`photoUrl`, y compris uploadée) > vignette de démo > dégradé ; le panier ne masque plus la photo (`photoUrl: undefined` supprimé), et la fiche plat fait de même | `apps/client/tests/client-dish-image.test.ts` (5 cas : photo prioritaire sur vignette, vignette de repli, dégradé, photo vide, cas du plat serveur `dish_tajine`) — suite client **135/135** | **done** |
@@ -181,6 +182,19 @@ avec une vraie base PostgreSQL pour `PrismaStore`) sur une machine normale — e
 
 ## 5. Fichiers / contrats touchés (session courante)
 
+- `apps/restaurant/src/services/nav-unread.ts` — **nouveau** : `tabForEvent`, `tabForPath` ;
+  `apps/restaurant/src/components/useNavUnread.ts` — **nouveau** : état « non vu »,
+  abonnement temps réel, effacement à l'ouverture ; `apps/restaurant/src/components/Layout.tsx`
+  — `BottomNav({ unread })` + point rouge (`data-unread-dot`) ; `apps/restaurant/src/App.tsx`
+  — `Layout` utilise `useNavUnread()`.
+- `apps/client/src/services/nav-unread.ts` — **nouveau** : `clientTabForEvent`,
+  `isClientOrderView`, `isClientMenuView` ; `apps/client/src/store.tsx` — état `unreadTabs`
+  (abonnement temps réel global + effacement à l'ouverture) ; `apps/client/src/components/Layout.tsx`
+  — point rouge dans `BottomNav` ; `apps/client/src/pages/Orders.tsx` — liste « Commandes »
+  rafraîchie sur `order_created`/`order_updated` (historique + commande en cours).
+- `packages/i18n/src/index.ts` — `common.newActivity` (FR/EN/AR/ES).
+- Tests : `apps/restaurant/tests/nav-unread.test.ts` (+6),
+  `apps/client/tests/client-nav-unread.test.ts` (+9).
 - `apps/client/src/services/paths.ts` — **nouveau** : `restaurantPath(ref, path, tableId)`
   (`/r/<slug>/…`, table reportée).
 - `apps/client/src/App.tsx` — routes imbriquées sous `/r/:slug` (`RestaurantScope` +
@@ -503,6 +517,15 @@ avec une vraie base PostgreSQL pour `PrismaStore`) sur une machine normale — e
 
 ## 6. Décisions et pièges rencontrés
 
+- **Points rouges = « activité non vue », pas un compteur.** Règles pures par app
+  (`services/nav-unread.ts`) : événement → onglet, chemin → onglet. Rien n'est marqué si
+  l'utilisateur est déjà sur l'onglet concerné (ou sur le suivi de commande / le menu côté
+  client) ; ouvrir l'onglet efface le point. Côté client, seul l'événement de **la commande
+  en cours** (`order.id`) compte — la commande d'un autre convive de la même table ne
+  marque pas « Commandes ». Le point est visible sur les écrans qui affichent la barre
+  basse (client : menu, panier, commandes, plus ; terminal : tous les onglets).
+  Limite : après un rechargement complet de la page client, la commande en cours n'est
+  plus en mémoire (`order`), donc plus de point tant qu'elle n'est pas rouverte.
 - **Une adresse client = un seul restaurant, jamais un restaurant implicite.** Toutes les
   pages sont sous `/r/:slug` ; `/` est un écran neutre (le client « par défaut » de démo
   a été supprimé) ; `AppProvider` reçoit `restaurantRef` et `tableId` de la route et est

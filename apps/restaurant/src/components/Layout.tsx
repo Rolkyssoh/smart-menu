@@ -2,6 +2,7 @@ import { NavLink } from 'react-router-dom';
 import { useTranslation } from '@resto-qr/i18n';
 import { RestaurantLogo } from '@resto-qr/ui';
 import { useAuth, type StaffRole } from '../store';
+import type { RestaurantTab } from '../services/nav-unread';
 import {
   BellIcon,
   ChartIcon,
@@ -69,7 +70,7 @@ const TABS = [
 ] as const;
 
 /** Barre de navigation basse (même style que l'app client). */
-export function BottomNav() {
+export function BottomNav({ unread }: { unread: ReadonlySet<RestaurantTab> }) {
   const { t } = useTranslation();
   const { role } = useAuth();
   const manager = role === 'manager';
@@ -86,17 +87,28 @@ export function BottomNav() {
       <div className="flex h-16 w-full max-w-md items-center justify-around border-t border-tan bg-white/95 px-2 backdrop-blur">
         {TABS.filter((tab) => !tab.managerOnly || manager).map((tab) => {
           const Icon = tab.icon;
+          const hasNews = unread.has(tab.key);
           return (
             <NavLink
               key={tab.to}
               to={tab.to}
+              aria-label={hasNews ? `${labels[tab.key]} — ${t('common.newActivity')}` : undefined}
               className={({ isActive }) =>
                 `flex h-full flex-1 flex-col items-center justify-center gap-0.5 text-[0.65rem] font-medium transition-colors ${
                   isActive ? 'text-forest' : 'text-muted'
                 }`
               }
             >
-              <Icon className="h-5 w-5" />
+              <span className="relative">
+                <Icon className="h-5 w-5" />
+                {hasNews && (
+                  <span
+                    aria-hidden="true"
+                    data-unread-dot={tab.key}
+                    className="absolute -right-1.5 -top-1 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white"
+                  />
+                )}
+              </span>
               {labels[tab.key]}
             </NavLink>
           );

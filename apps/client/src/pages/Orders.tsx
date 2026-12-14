@@ -5,16 +5,28 @@ import type { Order } from '@resto-qr/types';
 import { EmptyState, StatusBadge } from '@resto-qr/ui';
 import { BottomNav, ScreenHeader } from '../components/Layout';
 import { orderTotals, useApp } from '../store';
+import { realtime } from '../api';
 import { restaurantPath } from '../services/paths';
 
 export function OrdersPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { order, history, loadHistory, reorderFromOrder, restaurantRef, tableId } = useApp();
+  const { order, history, loadHistory, reorderFromOrder, trackOrder, restaurantRef, tableId } =
+    useApp();
 
   useEffect(() => {
     void loadHistory();
   }, [loadHistory]);
+
+  // La liste reste à jour : commande créée ou statut modifié → historique rechargé et
+  // commande en cours re-suivie. (Le point rouge n'est pas affiché sur l'onglet actif.)
+  useEffect(() => {
+    return realtime.subscribe((event) => {
+      if (event.type !== 'order_created' && event.type !== 'order_updated') return;
+      void loadHistory();
+      if (order && event.order.id === order.id) void trackOrder(order.id);
+    });
+  }, [loadHistory, order, trackOrder]);
 
   const reorder = async (source: Order) => {
     try {

@@ -31,6 +31,7 @@ const resources: Resource = {
         yes: 'Oui',
         no: 'Non',
         language: 'Langue',
+        newActivity: 'Nouvelle activité',
       },
       validation: {
         required: 'Ce champ est obligatoire.',
@@ -356,6 +357,7 @@ const resources: Resource = {
         yes: 'Yes',
         no: 'No',
         language: 'Language',
+        newActivity: 'New activity',
       },
       validation: {
         required: 'This field is required.',
@@ -681,6 +683,7 @@ const resources: Resource = {
         yes: 'نعم',
         no: 'لا',
         language: 'اللغة',
+        newActivity: 'نشاط جديد',
       },
       validation: {
         required: 'هذا الحقل مطلوب.',
@@ -1004,6 +1007,7 @@ const resources: Resource = {
         yes: 'Sí',
         no: 'No',
         language: 'Idioma',
+        newActivity: 'Nueva actividad',
       },
       validation: {
         required: 'Este campo es obligatorio.',
