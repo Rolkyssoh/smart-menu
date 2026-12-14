@@ -38,6 +38,7 @@ import type {
   User,
 } from '@resto-qr/types';
 import type { ApiClient, RealtimeClient, RealtimeEvent, RealtimeSessionIdProvider } from './index';
+import { realtimeUrlFor } from './realtime-url.ts';
 
 const BASE_URL = '/api';
 const ACCESS_TOKEN_KEY = 'resto-qr.access-token';
@@ -45,31 +46,39 @@ const ACCESS_TOKEN_KEY = 'resto-qr.access-token';
 const REALTIME_RETRY_MS = 2000;
 
 /**
+ * Jeton de session du personnel. **`sessionStorage`** — c'est là que `login()` l'écrit
+ * (et non `localStorage`, qui contenait le jeton fantôme cherché par le WebSocket).
+ */
+function storedAccessToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.sessionStorage.getItem(ACCESS_TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/**
  * URL du canal temps réel : **même origine** que l'application (`/ws`), proxifié vers
  * le serveur Nest en développement (voir `server.proxy` des apps Vite).
  *
  * Deux credentials possibles, selon qui se connecte :
- *  - jeton de session (personnel) — depuis le stockage local ;
- *  - `sessionId` (client QR anonyme) — fourni par l'appelant.
+ *  - `sessionId` (client QR anonyme) — prioritaire, fourni par l'appelant ;
+ *  - jeton de session (personnel) — lu dans `sessionStorage` ;
+ * la construction elle-même est dans `realtime-url.ts` (fonction pure, testée).
  *
- * Les navigateurs n'autorisent pas d'en-tête `Authorization` sur une poignée de main
- * WebSocket : tout passe en paramètres de requête.
+ * `guest = true` (un provider de session a été fourni au client) : on n'envoie
+ * **jamais** le jeton du personnel, même s'il traîne dans le stockage de la même origine.
  */
-function realtimeUrl(sessionId?: string | null): string {
+function realtimeUrl(sessionId?: string | null, guest = false): string {
   if (typeof window === 'undefined') return 'ws://localhost:4200/ws';
 
-  const url = new URL('/ws', window.location.href);
-  url.protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-
-  try {
-    const token = window.localStorage.getItem(ACCESS_TOKEN_KEY);
-    if (token) url.searchParams.set('token', token);
-  } catch {
-    /* stockage indisponible (navigation privée) : le serveur refusera, le client réessaiera */
-  }
-  if (sessionId) url.searchParams.set('session', sessionId);
-
-  return url.toString();
+  return realtimeUrlFor({
+    locationHref: window.location.href,
+    protocol: window.location.protocol,
+    token: guest ? null : storedAccessToken(),
+    sessionId,
+  });
 }
 
 /**
@@ -99,9 +108,7 @@ export class HttpApiClient implements ApiClient {
   }
 
   private getStoredToken(): string | null {
-    return typeof window === 'undefined'
-      ? null
-      : window.sessionStorage.getItem(ACCESS_TOKEN_KEY);
+    return storedAccessToken();
   }
 
   private clearStoredToken(): void {
@@ -395,19 +402,25 @@ export class WebSocketRealtimeClient implements RealtimeClient {
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private stopped = false;
   private readonly getSessionId: RealtimeSessionIdProvider;
+  /** Un provider de session fourni = client invité (QR) : jamais de jeton du personnel. */
+  private readonly guest: boolean;
 
   /**
    * @param getSessionId credential du client QR anonyme (session de table). Relue à
    * chaque connexion : la session peut être créée après le premier abonnement.
+   * **Omis** pour le personnel (terminal, admin) : le jeton de session est alors lu dans
+   * `sessionStorage`.
    */
-  constructor(getSessionId: RealtimeSessionIdProvider = () => null) {
-    this.getSessionId = getSessionId;
+  constructor(getSessionId?: RealtimeSessionIdProvider) {
+    this.guest = getSessionId !== undefined;
+    this.getSessionId = getSessionId ?? (() => null);
   }
 
   private connect(): void {
     if (this.ws || this.stopped) return;
 
-    const socket = new WebSocket(realtimeUrl(this.getSessionId()));
+    const sessionId = this.guest ? this.getSessionId() : null;
+    const socket = new WebSocket(realtimeUrl(sessionId, this.guest));
     this.ws = socket;
 
     socket.onmessage = (message) => {

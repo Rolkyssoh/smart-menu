@@ -2,7 +2,7 @@
 
 > Fichier **vivant** : réécrit à la fin de chaque session de travail (humain ou agent).
 > Une nouvelle session le lit **avant** de toucher au code.
-> Dernière mise à jour : **2026-12-14 15:20** par **agent DSH (session harnais)**.
+> Dernière mise à jour : **2026-12-14 15:45** par **agent DSH (session harnais)**.
 
 ## 1. État vérifié (la preuve, pas l'impression)
 
@@ -20,13 +20,13 @@ RÉSULTAT : INCOMPLETE  (≈55 s)
   ✓ validation Zod des formulaires                 PASS   (8)
   ✓ tests unitaires admin                          PASS   (9)
   ✓ tests unitaires restaurant                     PASS   (10)
-  ✓ tests unitaires client (TDD)                   PASS   (154)
+  ✓ tests unitaires client (TDD)                   PASS   (167)
   ✓ build API Nest (tsc → dist/api)                PASS
   ✓ tests serveur (apps/api)                       PASS   (133)
   ⚠ build (vite build x3)                          BLOCKED
 ```
 
-**374 tests.** L'ordre est volontaire : le build de l'API précède les tests serveur, car
+**387 tests.** L'ordre est volontaire : le build de l'API précède les tests serveur, car
 le test de fumée HTTP démarre la **vraie** application depuis `dist/api` (décorateurs).
 
 Serveur HTTP **exécuté** contre PostgreSQL (base `smart_menu`, migrée puis seedée) :
@@ -51,6 +51,7 @@ de test a été arrêté après vérification.
 
 | Fonctionnalité | Preuve exécutable | Statut |
 |---|---|---|
+| **Temps réel réparé (points rouges + suivi)** — le WebSocket du personnel lit le jeton dans `sessionStorage` (là où `login` l'écrit) et non plus `localStorage` : le terminal s'authentifie enfin (`?token=`) et reçoit commandes/alertes/menu ; le client QR n'envoie que `?session=` (jamais le jeton du personnel, même sur la même origine) ; le client **reprend sa session de table et sa commande en cours** après rechargement/autre onglet (même credential temps réel → les changements de statut arrivent, d'où le point rouge « Commandes ») | `client-realtime-credentials.test.ts` (+2 : **vrai** `WebSocketRealtimeClient` + faux `window`/`WebSocket` → `?token=` depuis `sessionStorage`, `?session=` sans jeton), `client-realtime-url.test.ts` (+4), `client-session-continuity.test.ts` (+7) ; **reproduction manuelle contre le serveur compilé** (script hors dépôt) : personnel `?token=…` → `order_created` reçu ; invité `?session=…` → `order_created` + `order_updated` reçus — total **387** | **done** |
 | **Points rouges dans les barres basses** — terminal : commande créée/mise à jour → « Commandes », alerte client → « Alertes », menu modifié → « Menu » ; client : changement de statut de **la commande en cours** (hors suivi/liste) → « Commandes », `menu_updated` → « Menu ». Le point n'est pas posé sur l'onglet où l'on est, il s'efface quand on ouvre l'onglet ; la liste « Commandes » du client se rafraîchit en direct ; `aria-label` « … — Nouvelle activité » ; le compteur du panier est conservé | règles pures `tabForEvent`/`tabForPath` (terminal) et `clientTabForEvent`/`isClientOrderView`/`isClientMenuView` (client) ; `apps/restaurant/tests/nav-unread.test.ts` (+6), `apps/client/tests/client-nav-unread.test.ts` (+9) — restaurant **10/10**, client **154/154** ; **rendu non exercé en navigateur** | **done** |
 | **Une adresse client = un seul restaurant** — toutes les pages du client vit sous `/r/<slug>/…` (menu, plat, panier, commandes, suivi, paiement, confirmation, plus) ; `/` est un écran neutre « Scannez le QR code » (aucun restaurant par défaut) ; l'ancien `?resto=<id>&table=<id>` est redirigé vers `/r/<ref>?table=<id>` ; la table du QR est reportée dans chaque lien ; le provider est remonté au changement de slug (aucune fuite de session/panier/commande) ; l'en-tête affiche le **nom réel** du restaurant (plus de marque de démo en dur) | `apps/client/tests/client-restaurant-scoped-urls.test.ts` (+7 : chemins par écran, deux restos → deux URLs, table reportée, lien admin = route client, redirection `?resto=`, QR canonique) — suite client **145/145** ; typecheck 11/11 + lint ; **routage non exercé en navigateur** | **done** |
 | **Plat indisponible : plus aucune action possible** — liste : carte grisée + badge « Indisponible », clic sur la carte (photo et texte) neutralisé (liens `aria-disabled`, `tabIndex=-1`, `pointer-events-none`, `preventDefault`), « + » désactivé ; fiche (URL directe) : bandeau + photo grisée, « - », « + », « Ajouter au panier » désactivés, ingrédients/note bloqués via `<fieldset disabled>`, `add()` gardé ; bascule en direct par `menu_updated` | règle pure `dishInteraction` (3 capacités : ouvrable / commandable / personnalisable) ; `client-dish-details.test.ts` (+2) et `client-menu-browsing.test.ts` (+1 : un plat indisponible reste listé) — suite client **138/138** ; **rendu non exercé en navigateur** | **done** |
@@ -182,6 +183,19 @@ avec une vraie base PostgreSQL pour `PrismaStore`) sur une machine normale — e
 
 ## 5. Fichiers / contrats touchés (session courante)
 
+- `packages/api-client/src/realtime-url.ts` — **nouveau** : `realtimeUrlFor` (URL `/ws` :
+  `?session=` prioritaire, sinon `?token=`) ; `packages/api-client/src/http.ts` — jeton lu
+  dans `sessionStorage` (`storedAccessToken`), `WebSocketRealtimeClient` distingue
+  **invité** (un provider de session est fourni → jamais de jeton) et **personnel** ;
+  `packages/api-client/tsconfig.json` + `tsconfig.base.json` —
+  `allowImportingTsExtensions` (import `.ts` exécutable par Node/tests).
+- `apps/client/src/services/session-continuity.ts` — **nouveau** : `canReuseSession`
+  (même restaurant, même table, session utilisable) + mémorisation par restaurant de la
+  session et de la commande en cours ; `apps/client/src/store.tsx` — `startSession`
+  reprend la session stockée (`getSession` + profil) et restaure la commande en cours
+  (`getOrder`) ; `placeOrder`/`trackOrder` mémorisent la commande de la session courante.
+- Tests : `apps/client/tests/client-realtime-credentials.test.ts` (+2),
+  `client-realtime-url.test.ts` (+4), `client-session-continuity.test.ts` (+7).
 - `apps/restaurant/src/services/nav-unread.ts` — **nouveau** : `tabForEvent`, `tabForPath` ;
   `apps/restaurant/src/components/useNavUnread.ts` — **nouveau** : état « non vu »,
   abonnement temps réel, effacement à l'ouverture ; `apps/restaurant/src/components/Layout.tsx`
@@ -517,6 +531,27 @@ avec une vraie base PostgreSQL pour `PrismaStore`) sur une machine normale — e
 
 ## 6. Décisions et pièges rencontrés
 
+- **Temps réel : la preuve navigateur reste indirecte.** Le pipeline est vérifié de bout
+  en bout avec les **vraies** classes client (`HttpApiClient.login`,
+  `WebSocketRealtimeClient`) contre le serveur compilé, avec un faux `window` (jeton en
+  `sessionStorage`, `WebSocket` réel) — mais pas dans un navigateur ni à travers le proxy
+  Vite (`/ws`) : le build Vite est bloqué en sandbox.
+- **Commande « en cours » côté client** : seule la commande de la **session courante** est
+  suivie en direct. Si la session est clôturée/expirée (ou le stockage vidé), une nouvelle
+  session est créée et l'ancienne commande n'est plus « en cours » (elle reste dans
+  l'historique de l'appareil). Ouvrir une **ancienne** commande depuis l'historique
+  remplace la commande suivie (`order`), donc le point rouge suit cette commande-ci
+  jusqu'à la prochaine commande de la session.
+- **Credential temps réel : le jeton du personnel vit dans `sessionStorage`.** Le WebSocket
+  le lit au même endroit que `HttpApiClient` (`storedAccessToken`) — l'ancien `localStorage`
+  était un bug : le terminal n'était jamais authentifié (4401 en boucle, aucun événement).
+  Un client qui fournit un provider de session est un **invité** : il n'envoie jamais le
+  jeton du personnel, même sur une origine partagée. `realtimeUrlFor` est pur et testé.
+- **Le client garde sa session de table** (`localStorage`, clés par restaurant) : reprise si
+  même restaurant + même table + session utilisable, sinon nouvelle session ; il retrouve
+  aussi sa commande en cours (id mémorisé). Sans cela, un rechargement crée une nouvelle
+  session — autre credential — et le client ne reçoit plus les événements de sa commande
+  (le point rouge « Commandes » ne peut pas fonctionner).
 - **Points rouges = « activité non vue », pas un compteur.** Règles pures par app
   (`services/nav-unread.ts`) : événement → onglet, chemin → onglet. Rien n'est marqué si
   l'utilisateur est déjà sur l'onglet concerné (ou sur le suivi de commande / le menu côté

@@ -179,7 +179,13 @@ Codes de sortie de `pnpm check` :
   menu », sans diff). Deux credentials : `/ws?token=<jeton>` (personnel, vérifié par
   `AuthCore`) et `/ws?session=<id>` (client QR **anonyme** — sa session de table fait office
   de credential). Tout passe en query : un WebSocket n'accepte pas d'en-tête `Authorization`.
-  Filtrage (`realtime-access.ts`, règle pure testée) : le personnel reçoit tout son
+  Le **jeton du personnel** est lu dans `sessionStorage` (là où `HttpApiClient.login`
+  l'écrit) — jamais `localStorage` ; `realtimeUrlFor` (`packages/api-client/src/realtime-url.ts`)
+  construit l'URL (fonction pure testée). Un client créé **avec** un provider de session
+  (`createRealtimeClient('http', getRealtimeSession)`) est un invité : il n'envoie jamais
+  le jeton du personnel, même sur une origine partagée ; sans provider (terminal, admin),
+  c'est le jeton `?token=` qui part. Filtrage (`realtime-access.ts`, règle pure testée) :
+  le personnel reçoit tout son
   restaurant ; l'invité reçoit les commandes de **sa** session, le `menu_updated` de **son**
   restaurant, et jamais les alertes. Consommateurs : client `Menu.tsx` + `Dish.tsx`,
   terminal `MenuAdmin.tsx` + `Manage.tsx`, plus `Orders.tsx`/`Alerts.tsx`/`Order.tsx` pour
@@ -194,6 +200,15 @@ Codes de sortie de `pnpm check` :
   bascules réversibles (favori, disponibilité d'un plat, langue) ne demandent pas de
   confirmation. Le dialogue a `role="alertdialog"`, focus initial sur « Annuler », Échap
   et clic sur le fond ferment.
+- **Le client PWA garde sa session de table et sa commande en cours**
+  (`localStorage`, clés par restaurant ; `apps/client/src/services/session-continuity.ts`).
+  Au montage, `startSession` reprend la session stockée si `canReuseSession` (même
+  restaurant, même table, ni clôturée ni expirée) — sinon en crée une nouvelle — et restaure
+  la commande en cours de cette session. C'est ce qui permet au canal temps réel (credential
+  = session) de continuer à recevoir les changements de statut et au point rouge
+  « Commandes » de fonctionner après un rechargement ou dans un autre onglet. Ne pas
+  « simplifier » en recréant une session à chaque chargement : cela coupe le temps réel des
+  commandes en cours.
 - **Points rouges des barres basses = activité non vue.** `services/nav-unread.ts` de
   chaque app mappe événement → onglet et chemin → onglet : terminal `orders` ←
   `order_created`/`order_updated`, `alerts` ← `alert_created`, `menu` ← `menu_updated` ;

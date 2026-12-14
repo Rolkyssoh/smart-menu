@@ -15,5 +15,6 @@ export * from './pricing';
 export * from './privacy';
 export * from './qr';
 export * from './session';
+export * from './session-continuity';
 export * from './unavailable';
 export * from './validation';

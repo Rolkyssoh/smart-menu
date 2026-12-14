@@ -111,6 +111,12 @@ correspondant : nouvelle commande ou statut modifié → « Commandes », alerte
 « Alertes », menu modifié → « Menu » ; côté client, seule la commande **en cours** du
 client déclenche le point sur « Commandes ». Le point disparaît dès qu'on ouvre l'onglet.
 
+Le terminal s'authentifie sur le canal par le **jeton de session** (stocké en
+`sessionStorage`), le client QR par sa **session de table**. Le client conserve cette
+session et sa commande en cours dans le stockage local : un rechargement ou un autre onglet
+reste donc le même convive, reçoit toujours les changements de statut de sa commande et
+garde le point rouge « Commandes ».
+
 Chaque restaurant a une **URL publique unique** : `https://app.resto-qr.ma/r/<slug>`
 (`?table=<id>` pour un QR de table). Le slug est unique et validé ; l'API résout id ou
 slug. L'admin et le terminal affichent le lien et téléchargent l'image QR (SVG) servie par

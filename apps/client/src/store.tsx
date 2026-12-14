@@ -28,6 +28,13 @@ import {
 } from './services/nav-unread';
 import { loadRestaurantProfile } from './services/branding';
 import { setRealtimeSession } from './services/realtime-session';
+import {
+  canReuseSession,
+  persistCurrentOrderId,
+  persistStoredSession,
+  readCurrentOrderId,
+  readStoredSession,
+} from './services/session-continuity';
 import { getOrCreateDeviceId, resolveDeviceIdentity } from './services/device';
 import { alertTarget } from './services/alerts';
 import { canRequestBill } from './services/bill';
@@ -158,11 +165,53 @@ export function AppProvider({
   }, [restaurantRef]);
 
   const startSession = useCallback(async () => {
-    const s = await api.createSession(restaurantRef, tableId);
+    // Reprend la session de table déjà ouverte pour ce restaurant et cette table
+    // (rechargement, autre onglet) : même convive, même addition, et surtout le même
+    // credential temps réel — les commandes déjà passées restent suivies en direct.
+    let reused: Session | null = null;
+    const storedId = readStoredSession(window.localStorage, restaurantRef);
+    if (storedId) {
+      try {
+        const [existing, profile] = await Promise.all([
+          api.getSession(storedId),
+          api.getRestaurantProfile(restaurantRef),
+        ]);
+        if (
+          existing &&
+          canReuseSession(existing, { restaurantId: profile.id, tableId }, Date.now())
+        ) {
+          reused = existing;
+        }
+      } catch {
+        // session disparue ou API momentanément indisponible : on en ouvre une nouvelle
+      }
+    }
+
+    const s = reused ?? (await api.createSession(restaurantRef, tableId));
+    if (!reused) {
+      persistStoredSession(window.localStorage, restaurantRef, s.id);
+      // Nouvelle session : une éventuelle commande de l'ancienne n'est plus suivie.
+      persistCurrentOrderId(window.localStorage, restaurantRef, null);
+    }
     setSession(s);
     // Credential du canal temps réel : le client QR est anonyme, sa session l'identifie.
     setRealtimeSession(s.id);
     setActiveGuestId(s.guests[0]?.id ?? null);
+
+    // Commande en cours : retrouvée après un rechargement (suivi en direct + point rouge
+    // « Commandes »). Seule une commande de CETTE session est « en cours ».
+    if (reused) {
+      const storedOrderId = readCurrentOrderId(window.localStorage, restaurantRef);
+      if (storedOrderId) {
+        try {
+          const restored = await api.getOrder(storedOrderId);
+          if (restored && restored.sessionId === s.id) setOrder(restored);
+          else persistCurrentOrderId(window.localStorage, restaurantRef, null);
+        } catch {
+          persistCurrentOrderId(window.localStorage, restaurantRef, null);
+        }
+      }
+    }
   }, [restaurantRef, tableId]);
 
   const selectGuest = useCallback((guestId: string) => setActiveGuestId(guestId), []);
@@ -307,14 +356,21 @@ export function AppProvider({
       })),
     });
     setOrder(o);
+    // Commande en cours mémorisée : retrouvée après un rechargement.
+    persistCurrentOrderId(window.localStorage, restaurantRef, o.id);
     clearCart();
     return o;
-  }, [session, cart, clearCart, deviceId, activeGuestId]);
+  }, [session, cart, clearCart, deviceId, activeGuestId, restaurantRef]);
 
   const trackOrder = useCallback(async (orderId: string) => {
     const o = await api.getOrder(orderId);
-    if (o) setOrder(o);
-  }, []);
+    if (!o) return;
+    setOrder(o);
+    // Seule la commande de la session en cours devient « la commande en cours » du client.
+    if (session && o.sessionId === session.id) {
+      persistCurrentOrderId(window.localStorage, restaurantRef, o.id);
+    }
+  }, [session, restaurantRef]);
 
   const requestPayment = useCallback(
     async (
