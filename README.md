@@ -124,6 +124,11 @@ refuse le traitement). Côté client, seul l'écran de **suivi** de la commande 
 comme déjà à jour : un changement de statut pendant qu'on consulte la liste « Commandes » y
 allume le point.
 
+Sur l'écran de **suivi** d'une commande, les textes suivent le statut en direct : titre
+« Commande reçue ! » puis « Terminé ! » à la remise ; message « En attente de validation par
+le personnel » → « Commande validée » → « Vous serez bientôt servis » → « Bon appétit ! »
+(en gras, couleur principale), et un message dédié si la commande est refusée ou annulée.
+
 Chaque restaurant a une **URL publique unique** : `https://app.resto-qr.ma/r/<slug>`
 (`?table=<id>` pour un QR de table). Le slug est unique et validé ; l'API résout id ou
 slug. L'admin et le terminal affichent le lien et téléchargent l'image QR (SVG) servie par

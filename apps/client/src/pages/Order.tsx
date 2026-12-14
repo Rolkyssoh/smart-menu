@@ -3,10 +3,9 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from '@resto-qr/i18n';
 import { useConfirm } from '@resto-qr/ui';
 import { ArrowLeftIcon, CheckIcon, TableIcon, UtensilsIcon } from '../components/Icons';
-import { canCancelOrder, orderTimeline } from '../services/order';
+import { canCancelOrder, orderFeedback, orderTitleKey, orderTimeline } from '../services/order';
 import { isOrderEvent } from '../services/order-events';
 import { hasUnavailableLines, unavailableLines } from '../services/unavailable';
-import { isAwaitingValidation, isValidationRefused, validationLabelKey } from '../services/validation';
 import { realtime } from '../api';
 import { restaurantPath } from '../services/paths';
 import { useApp } from '../store';
@@ -36,6 +35,7 @@ export function OrderPage() {
   if (!order) return null;
 
   const timeline = orderTimeline(order.status, order.history);
+  const feedback = orderFeedback(order);
   const tableNumber = order.tableNumber;
 
   const handleCancel = async () => {
@@ -82,21 +82,35 @@ export function OrderPage() {
       />
 
       <h2 className="mt-3 px-8 text-center text-[28px] font-bold leading-tight text-black">
-        {t('client.orderReceivedTitle')}
+        {t(orderTitleKey(order.status))}
       </h2>
       <p className="mt-2 px-10 text-center text-[15px] leading-snug text-[#3B3B3B]">
         {t('client.orderRegistered')}
       </p>
 
-      {/* Validation de la 1re commande par le personnel */}
-      {isAwaitingValidation(order) && (
-        <div className="mx-8 mt-3 rounded-2xl bg-[#FDECD8] px-4 py-3 text-center text-[15px] font-semibold text-[#8A5A16]">
-          ⏳ {t(validationLabelKey('pending'))}
-        </div>
+      {/* Message de suivi piloté par le statut de la commande : validation, préparation,
+          prête, servie. « Bon appétit ! » est mis en avant (gras + couleur principale). */}
+      {feedback && feedback.tone === 'served' && (
+        <p
+          role="status"
+          className="mt-4 px-8 text-center text-[26px] font-bold leading-tight text-forest"
+        >
+          {t(feedback.labelKey)}
+        </p>
       )}
-      {isValidationRefused(order) && (
-        <div className="mx-8 mt-3 rounded-2xl bg-[#FBE9E7] px-4 py-3 text-center text-[15px] font-semibold text-[#B3261E]">
-          {t(validationLabelKey('refused'))}
+      {feedback && feedback.tone !== 'served' && (
+        <div
+          role="status"
+          className={`mx-8 mt-3 rounded-2xl px-4 py-3 text-center text-[15px] font-semibold ${
+            feedback.tone === 'error'
+              ? 'bg-[#FBE9E7] text-[#B3261E]'
+              : feedback.tone === 'success'
+                ? 'bg-[#E8F5EC] text-[#0F7A3D]'
+                : 'bg-[#FDECD8] text-[#8A5A16]'
+          }`}
+        >
+          {feedback.tone === 'waiting' ? '⏳ ' : feedback.tone === 'success' ? '✓ ' : ''}
+          {t(feedback.labelKey)}
         </div>
       )}
 

@@ -3,7 +3,7 @@
  *
  * Le calcul est extrait de `pages/Order.tsx` pour être testable sans DOM.
  */
-import type { OrderStatus, OrderStatusChange } from '@resto-qr/types';
+import type { Order, OrderStatus, OrderStatusChange } from '@resto-qr/types';
 
 /** Étapes visibles par le client, dans l'ordre du cycle de vie. */
 export const ORDER_FLOW = ['received', 'in_preparation', 'ready', 'served'] as const;
@@ -74,4 +74,65 @@ export function orderTimeline(
     const at = history.find((change) => change.status === flowStatus)?.at;
     return { status: flowStatus, labelKey: STEP_LABELS[flowStatus], index, state, at };
   });
+}
+
+/**
+ * Titre de l'écran de suivi : « Commande reçue ! » reste affiché jusqu'à la remise
+ * (« servie »), où il devient « Terminé ! ».
+ */
+export function orderTitleKey(status: OrderStatus): string {
+  return status === 'served' ? 'client.orderFinishedTitle' : 'client.orderReceivedTitle';
+}
+
+/**
+ * Intention visuelle du message de suivi :
+ *  - `waiting` : en attente (validation ou préparation) ;
+ *  - `success` : commande validée / en préparation ;
+ *  - `ready` : prête, service imminent ;
+ *  - `served` : servie → « Bon appétit ! » mis en avant (gras, couleur principale) ;
+ *  - `error` : refusée ou annulée.
+ */
+export type OrderFeedbackTone = 'waiting' | 'success' | 'ready' | 'served' | 'error';
+
+export interface OrderFeedback {
+  /** Clé i18n du message affiché sous le titre. */
+  labelKey: string;
+  tone: OrderFeedbackTone;
+}
+
+/**
+ * Message de suivi **dynamique**, piloté par le statut de la commande (et l'état de
+ * validation tant qu'elle est « reçue ») :
+ *
+ *  - reçue, validation en attente → « En attente de validation par le personnel » ;
+ *  - reçue, validée → « Commande validée » ;
+ *  - reçue, sans validation requise (commande suivante) → « En attente de préparation » ;
+ *  - en préparation → « Commande validée » ;
+ *  - prête → « Vous serez bientôt servis » ;
+ *  - servie → « Bon appétit ! » (mis en avant) ;
+ *  - refusée → « Commande refusée » ; annulée → « Commande annulée ».
+ */
+export function orderFeedback(order: Pick<Order, 'status' | 'validation'>): OrderFeedback | null {
+  switch (order.status) {
+    case 'received':
+      if (order.validation === 'pending') {
+        return { labelKey: 'client.validationPending', tone: 'waiting' };
+      }
+      if (order.validation === 'approved') {
+        return { labelKey: 'client.validationApproved', tone: 'success' };
+      }
+      return { labelKey: 'client.orderWaiting', tone: 'waiting' };
+    case 'in_preparation':
+      return { labelKey: 'client.validationApproved', tone: 'success' };
+    case 'ready':
+      return { labelKey: 'client.orderAlmostServed', tone: 'ready' };
+    case 'served':
+      return { labelKey: 'client.bonAppetit', tone: 'served' };
+    case 'refused':
+      return { labelKey: 'client.validationRefused', tone: 'error' };
+    case 'cancelled':
+      return { labelKey: 'client.orderCancelled', tone: 'error' };
+    default:
+      return null;
+  }
 }

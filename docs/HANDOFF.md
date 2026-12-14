@@ -2,7 +2,7 @@
 
 > Fichier **vivant** : réécrit à la fin de chaque session de travail (humain ou agent).
 > Une nouvelle session le lit **avant** de toucher au code.
-> Dernière mise à jour : **2026-12-14 16:20** par **agent DSH (session harnais)**.
+> Dernière mise à jour : **2026-12-14 16:45** par **agent DSH (session harnais)**.
 
 ## 1. État vérifié (la preuve, pas l'impression)
 
@@ -20,13 +20,13 @@ RÉSULTAT : INCOMPLETE  (≈55 s)
   ✓ validation Zod des formulaires                 PASS   (8)
   ✓ tests unitaires admin                          PASS   (9)
   ✓ tests unitaires restaurant                     PASS   (11)
-  ✓ tests unitaires client (TDD)                   PASS   (169)
+  ✓ tests unitaires client (TDD)                   PASS   (175)
   ✓ build API Nest (tsc → dist/api)                PASS
   ✓ tests serveur (apps/api)                       PASS   (134)
   ⚠ build (vite build x3)                          BLOCKED
 ```
 
-**391 tests.** L'ordre est volontaire : le build de l'API précède les tests serveur, car
+**397 tests.** L'ordre est volontaire : le build de l'API précède les tests serveur, car
 le test de fumée HTTP démarre la **vraie** application depuis `dist/api` (décorateurs).
 
 Serveur HTTP **exécuté** contre PostgreSQL (base `smart_menu`, migrée puis seedée) :
@@ -51,6 +51,7 @@ de test a été arrêté après vérification.
 
 | Fonctionnalité | Preuve exécutable | Statut |
 |---|---|---|
+| **Textes du suivi de commande pilotés par le statut** — titre « Commande reçue ! » jusqu'à « servie » puis « Terminé ! » ; message sous le titre : reçue + validation en attente → « En attente de validation par le personnel », reçue sans validation → « En attente de préparation », en préparation → « Commande validée » (même si `validation` est restée `pending`), prête → « Vous serez bientôt servis », servie → « Bon appétit ! » en gras + couleur principale (`text-forest`), refusée/annulée → message d'échec ; sous-titre réduit à « Votre commande est enregistrée. » ; le tout bascule en direct via `order_updated` | `orderTitleKey` / `orderFeedback` (règles pures), `apps/client/tests/client-order-feedback.test.ts` (+6) — suite client **175/175** ; **rendu non exercé en navigateur** | **done** |
 | **Point « Alertes » à la connexion + cuisine en lecture seule** — un utilisateur qui se connecte au terminal voit le point rouge « Alertes » s'il reste des alertes non traitées (revérifié à chaque changement d'onglet) ; la cuisine reçoit les alertes en temps réel mais **ne peut pas les traiter** : la liste lui est ouverte (`GET /alerts` manager/server/kitchen), le traitement reste manager/server (`403` pour la cuisine), l'UI n'affiche plus le bouton « Confirmer » mais une pastille « En attente » | `hasPendingAlerts` (règle pure, testée : `nav-unread.test.ts` +1) ; `http.test.ts` (+1 : cuisine lit 200 + `handle` 403 + serveur traite 201) — restaurant **11/11**, API **134/134** | **done** |
 | **Point client « Commandes » : l'écran de suivi seul supprime le point** — la liste « Commandes » n'est plus considérée comme l'écran de suivi : un changement de statut pendant qu'on la consulte allume l'onglet (elle se rafraîchit aussi en direct) ; ouvrir la liste ou le suivi consomme le point ; si la commande en cours est inconnue du client, une commande de sa session reçue en temps réel est adoptée ; la liste « Commandes » ne mélange plus les restaurants et inclut la commande en cours | `client-nav-unread.test.ts` (+2 : `isClientOrderView` ≠ liste, `isClientOrdersList`) ; suite client **169/169** ; **non exercé en navigateur** | **done** |
 | **Temps réel réparé (points rouges + suivi)** — le WebSocket du personnel lit le jeton dans `sessionStorage` (là où `login` l'écrit) et non plus `localStorage` : le terminal s'authentifie enfin (`?token=`) et reçoit commandes/alertes/menu ; le client QR n'envoie que `?session=` (jamais le jeton du personnel, même sur la même origine) ; le client **reprend sa session de table et sa commande en cours** après rechargement/autre onglet (même credential temps réel → les changements de statut arrivent, d'où le point rouge « Commandes ») | `client-realtime-credentials.test.ts` (+2 : **vrai** `WebSocketRealtimeClient` + faux `window`/`WebSocket` → `?token=` depuis `sessionStorage`, `?session=` sans jeton), `client-realtime-url.test.ts` (+4), `client-session-continuity.test.ts` (+7) ; **reproduction manuelle contre le serveur compilé** (script hors dépôt) : personnel `?token=…` → `order_created` reçu ; invité `?session=…` → `order_created` + `order_updated` reçus — total **387** | **done** |
@@ -185,6 +186,14 @@ avec une vraie base PostgreSQL pour `PrismaStore`) sur une machine normale — e
 
 ## 5. Fichiers / contrats touchés (session courante)
 
+- `apps/client/src/services/order.ts` — `orderTitleKey(status)` et `orderFeedback(order)`
+  (tons `waiting` / `success` / `ready` / `served` / `error`).
+- `apps/client/src/pages/Order.tsx` — titre dynamique, message de suivi stylé (servie =
+  gras + `text-forest`), anciens bandeaux de validation remplacés ; le sous-titre utilise
+  le nouveau texte.
+- `packages/i18n/src/index.ts` — `orderFinishedTitle`, `orderWaiting`,
+  `orderAlmostServed`, `orderCancelled` ; `orderRegistered` raccourci (FR/EN/AR/ES).
+- Tests : `apps/client/tests/client-order-feedback.test.ts` — **nouveau**, 6 cas.
 - `apps/api/src/http/alerts.controller.ts` — `GET alerts` ouvert à `kitchen` ; `POST
   alerts/:id/handle` reste `manager`/`server`.
 - `apps/restaurant/src/services/nav-unread.ts` — `hasPendingAlerts` ; `components/useNavUnread.ts`
@@ -570,6 +579,12 @@ avec une vraie base PostgreSQL pour `PrismaStore`) sur une machine normale — e
   l'historique de l'appareil). Ouvrir une **ancienne** commande depuis l'historique
   remplace la commande suivie (`order`), donc le point rouge suit cette commande-ci
   jusqu'à la prochaine commande de la session.
+- **Textes de suivi dérivés du statut, pas de `validation` seule.** `updateOrderStatus`
+  ne passe pas `validation` à `approved` quand le personnel démarre la préparation : le
+  client ne doit donc pas afficher « En attente de validation » dès que le statut a
+  avancé. `orderFeedback` regarde le statut (et `validation` seulement tant que la
+  commande est `received`). Le serveur reste inchangé : `validation` garde sa valeur
+  d'origine (les tests API l'exigent) ; l'affichage, lui, suit le statut.
 - **Alertes : la cuisine lit, le service traite.** `GET /api/restaurants/:id/alerts` est
   ouvert à `manager`, `server` et `kitchen` ; `POST /api/alerts/:id/handle` reste
   `manager`/`server` (403 pour la cuisine). L'UI cuisine remplace le bouton par une
