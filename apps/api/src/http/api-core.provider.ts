@@ -14,13 +14,19 @@ import { createApiCore, createMemoryStore, type ApiCore, type Store } from '../c
 import { createEventBus, type EventBus } from '../core/events.ts';
 import { PrismaStore } from '../prisma/store.ts';
 import { createDemoStoreInput } from '../seed.ts';
-import { createFileLogoStorage, type LogoStorage } from './logo-storage.ts';
+import {
+  createFileDishPhotoStorage,
+  createFileLogoStorage,
+  type ImageStorage,
+  type LogoStorage,
+} from './logo-storage.ts';
 
 export const API_CORE = 'API_CORE';
 export const API_STORE = 'API_STORE';
 export const AUTH_CORE = 'AUTH_CORE';
 export const API_EVENTS = 'API_EVENTS';
 export const LOGO_STORAGE = 'LOGO_STORAGE';
+export const DISH_PHOTO_STORAGE = 'DISH_PHOTO_STORAGE';
 
 function createStore(): Store {
   // `USE_MEMORY_STORE=1` force le store de démonstration, sans base. Utile pour les
@@ -78,4 +84,13 @@ export const AUTH_CORE_PROVIDER: Provider = {
 export const LOGO_STORAGE_PROVIDER: Provider = {
   provide: LOGO_STORAGE,
   useFactory: (): LogoStorage => createFileLogoStorage(),
+};
+
+/**
+ * Stockage des **photos de plats** : même principe que les logos, dans un dossier
+ * distinct (`/api/uploads/dishes/…`) pour ne pas mélanger les deux.
+ */
+export const DISH_PHOTO_STORAGE_PROVIDER: Provider = {
+  provide: DISH_PHOTO_STORAGE,
+  useFactory: (): ImageStorage => createFileDishPhotoStorage(),
 };

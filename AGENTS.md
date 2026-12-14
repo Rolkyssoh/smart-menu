@@ -18,7 +18,7 @@ implémente le cœur métier par-dessus ces règles et expose une couche HTTP Ne
 | `apps/api/src/core` | **cœur du serveur** (menu, sessions, commandes, addition, alertes, auth, stats) — testé in-process |
 | `apps/api/src/http` | **couche HTTP Nest** (auth, RBAC, CRUD restaurants/comptes + routes métier) — compilée par `tsc`, lancée par `pnpm dev:api` |
 | `apps/api/src/http/realtime.ts` | **canal temps réel** : WebSocket brut sur `/ws` (`?token=` personnel, `?session=` client QR), filtrage dans `realtime-access.ts` |
-| `apps/api/src/http/logo-storage.ts` | stockage des logos : fichier content-addressed + URL courte `/api/uploads/logos/…` |
+| `apps/api/src/http/logo-storage.ts` | stockage des images (logo, photo de plat) : fichier content-addressed + URL courte `/api/uploads/{logos,dishes}/…` |
 | `apps/api/prisma/schema.prisma` | **schéma Prisma** (19 tables, 13 enums) — miroir de `packages/types` |
 | `apps/api/src/prisma/store.ts` | implémentation **Prisma** du port `Store` — utilisée par l'API PostgreSQL |
 | `docker-compose.yml` | PostgreSQL local (dev) — `docker compose up -d` |
@@ -58,7 +58,8 @@ pnpm graph              # graphe Nx
 pnpm test               # façade mock (tests/smoke.test.ts)
 pnpm test:domain        # règles métier partagées (packages/domain)
 pnpm test:validation   # schémas Zod des formulaires
-pnpm test:admin         # app admin (champ logo)
+pnpm test:admin         # app admin (champ logo, compression d'image)
+pnpm test:restaurant    # terminal restaurant (sélection d'ingrédients du formulaire de plat)
 pnpm test:api           # cœur du serveur (apps/api/tests)
 pnpm test:client        # app client
 pnpm api:typecheck      # tsc sur apps/api seulement
@@ -81,8 +82,8 @@ pnpm db:logs            # logs du conteneur
 
 Une tâche n'est **pas** terminée parce que le code est écrit ou que ça compile.
 
-1. `pnpm check` sort en **0** (typecheck 10/10 + lint + tests de comportement + domain
-   + tests serveur + build API + build Vite).
+1. `pnpm check` sort en **0** (typecheck 11/11 + lint + tests de comportement + domain
+   + validation + admin + restaurant + client + tests serveur + build API + build Vite).
 2. Le comportement livré est couvert — `tests/smoke.test.ts` pour la façade,
    `tests/domain.test.ts` pour une règle métier partagée, `apps/api/tests/` pour le
    serveur — sinon tu ajoutes le cas.
@@ -167,14 +168,20 @@ Codes de sortie de `pnpm check` :
   personnel, session pour l'invité, jamais d'alerte pour un invité) vit dans
   `realtime-access.ts`, règle pure et testée. Les apps Vite qui consomment le canal
   doivent proxifier `/ws` avec `ws: true`.
-- **Logo : recompressé, puis stocké en fichier — jamais en base.** Le formulaire recompresse
-  (512 px, WebP q=0.85, SVG intact) ; le contrôleur admin convertit la data URL en fichier
-  content-addressed (`apps/api/src/http/logo-storage.ts`) et n'enregistre qu'une URL courte
-  `/api/uploads/logos/<hash>.<ext>`, servie en statique par l'API (donc derrière le proxy
-  `/api`). Garde-fous serveur : `413 logo_too_large` au-delà de `LOGO_DATA_URL_MAX_LENGTH`
-  (200 000 car. ≈ 150 Ko) et `400 logo_invalid` pour un type non supporté. Le répertoire
-  est surchargeable par `UPLOADS_DIR` (les tests l'utilisent pour ne pas écrire dans le
-  dépôt).
+- **Images (logo, photo de plat) : recompressées, puis stockées en fichier — jamais en
+  base.** La compression est partagée dans `@resto-qr/ui` (`src/image.ts` :
+  `compressImageFile` 512 px WebP q=0.85, SVG intact, `fitWithin`, `formatBytes`) ; le
+  formulaire envoie une data URL, le contrôleur (admin pour le logo, `MenuController` pour
+  la photo de plat) la convertit en fichier content-addressed
+  (`apps/api/src/http/logo-storage.ts`) et n'enregistre qu'une URL courte
+  `/api/uploads/logos/…` ou `/api/uploads/dishes/…`, servie en statique par l'API (donc
+  derrière le proxy `/api`). Garde-fous serveur : `413 logo_too_large` / `photo_too_large`
+  au-delà de `LOGO_DATA_URL_MAX_LENGTH` (200 000 car. ≈ 150 Ko), `400 logo_invalid` /
+  `photo_invalid` pour un type non supporté. `UPLOADS_DIR` surcharge le répertoire.
+  Le mock garde la data URL (même validation) : seules les apps HTTP stockent en fichier.
+  ⚠️ Dans le formulaire de plat, le formulaire d'ingrédient (`IngredientForm` partagé)
+  est rendu en `<div>` (pas de `<form>` imbriqué) et Entrée y soumet l'ingrédient, pas le
+  plat.
 - **Prisma** : ses moteurs se téléchargent au `postinstall`, donc `prisma` et
   `@prisma/engines` doivent rester dans `allowBuilds` / `onlyBuiltDependencies`
   (`pnpm-workspace.yaml`). `prisma generate` et `prisma migrate diff` lancent un process

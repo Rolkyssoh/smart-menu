@@ -34,16 +34,29 @@ import type {
 import { AuthCore } from '../core/auth.ts';
 import { badRequest } from '../core/errors.ts';
 import type { ApiCore } from '../core/index.ts';
-import { API_CORE, AUTH_CORE } from './api-core.provider.ts';
+import { API_CORE, AUTH_CORE, DISH_PHOTO_STORAGE } from './api-core.provider.ts';
 import { AuthGuard, CurrentUser, Roles, RolesGuard } from './auth.ts';
+import type { ImageStorage } from './logo-storage.ts';
 import { renderQrSvg } from './qr.ts';
 
 @Controller('api/restaurants/:restaurantId')
 export class MenuController {
   constructor(
     @Inject(API_CORE) private readonly core: ApiCore,
-    @Inject(AUTH_CORE) private readonly auth: AuthCore
+    @Inject(AUTH_CORE) private readonly auth: AuthCore,
+    @Inject(DISH_PHOTO_STORAGE) private readonly dishPhotos: ImageStorage
   ) {}
+
+  /**
+   * Photo envoyée en data URL (compressée par le formulaire) → fichier + URL courte ;
+   * une URL existante, `null` ou l'absence passent inchangés. Même principe que le logo.
+   */
+  private async storeDishPhoto(
+    photoUrl: string | null | undefined
+  ): Promise<string | null | undefined> {
+    if (typeof photoUrl !== 'string' || !photoUrl.startsWith('data:')) return photoUrl;
+    return this.dishPhotos.save(photoUrl);
+  }
 
   /** Profil public (nom, logo) : en-tête des interfaces client et terminal. */
   @Get()
@@ -139,26 +152,30 @@ export class MenuController {
   @Post('dishes')
   @UseGuards(AuthGuard, RolesGuard)
   @Roles('manager')
-  createDish(
+  async createDish(
     @Param('restaurantId') restaurantId: string,
     @Body() payload: DishWritePayload,
     @CurrentUser() user: User
   ): Promise<Dish> {
     this.auth.assertRestaurantAccess(user, restaurantId);
-    return this.core.createDish(restaurantId, payload);
+    const photoUrl = await this.storeDishPhoto(payload.photoUrl);
+    return this.core.createDish(restaurantId, { ...payload, photoUrl: photoUrl ?? undefined });
   }
 
   @Patch('dishes/:dishId')
   @UseGuards(AuthGuard, RolesGuard)
   @Roles('manager')
-  updateDish(
+  async updateDish(
     @Param('restaurantId') restaurantId: string,
     @Param('dishId') dishId: string,
     @Body() payload: UpdateDishPayload,
     @CurrentUser() user: User
   ): Promise<Dish> {
     this.auth.assertRestaurantAccess(user, restaurantId);
-    return this.core.updateDish(restaurantId, dishId, payload);
+    return this.core.updateDish(restaurantId, dishId, {
+      ...payload,
+      photoUrl: await this.storeDishPhoto(payload.photoUrl),
+    });
   }
 
   @Delete('dishes/:dishId')

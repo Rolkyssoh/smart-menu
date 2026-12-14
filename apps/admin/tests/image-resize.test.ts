@@ -1,5 +1,10 @@
 /**
- * Compression du logo : règles pures testables in-process.
+ * Compression d'image (logo, photo de plat) : règles pures testables in-process.
+ *
+ * Le service vit dans `@resto-qr/ui` (`packages/ui/src/image.ts`) depuis qu'il est
+ * partagé par l'admin (logo) et le terminal (photo de plat) ; il est importé ici par
+ * sa source car l'entrée du paquet charge une feuille de style CSS (non exécutable sous
+ * Node).
  *
  * `compressImageFile` dépend du canvas (navigateur) et n'est donc pas exécutable ici ;
  * ce qui décide de la taille finale — le calcul de dimensions et le formatage du poids —
@@ -8,8 +13,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { LOGO_DATA_URL_MAX_LENGTH, LOGO_MAX_DIMENSION, LOGO_QUALITY } from '@resto-qr/validation';
-import { fitWithin, formatBytes } from '../src/services/image-resize.ts';
+import { LOGO_DATA_URL_MAX_LENGTH } from '@resto-qr/validation';
+import {
+  IMAGE_MAX_DIMENSION,
+  IMAGE_QUALITY,
+  fitWithin,
+  formatBytes,
+} from '../../../packages/ui/src/image.ts';
 
 test('une grande image est réduite en conservant son ratio', () => {
   assert.deepEqual(fitWithin(3000, 2000, 512), { width: 512, height: 341 });
@@ -35,8 +45,8 @@ test('le poids affiché est lisible', () => {
 });
 
 test('les limites de compression restent saines', () => {
-  assert.ok(LOGO_MAX_DIMENSION <= 512, 'au-delà de 512 px, le gain de poids disparaît');
-  assert.ok(LOGO_QUALITY > 0.7 && LOGO_QUALITY <= 1);
+  assert.ok(IMAGE_MAX_DIMENSION <= 512, 'au-delà de 512 px, le gain de poids disparaît');
+  assert.ok(IMAGE_QUALITY > 0.7 && IMAGE_QUALITY <= 1);
   assert.ok(
     LOGO_DATA_URL_MAX_LENGTH <= 200_000,
     'une image compressée doit tenir bien en dessous de 150 Kio'

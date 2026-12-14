@@ -16,19 +16,11 @@ const emailAddress = () =>
  * Taille maximale du **fichier source** choisi dans le navigateur (10 Mio).
  *
  * Ce n'est pas la taille stockée : l'image est **recompressée** avant l'envoi
- * (`apps/admin/src/services/image-resize.ts`) — un logo affiché à 40–80 px n'a aucune
- * raison de peser 2 Mo. SVG excepté : il est vectoriel et transmis tel quel.
+ * (`@resto-qr/ui` : `compressImageFile`, 512 px WebP) — un logo ou une photo affichés à
+ * 40–80 px n'ont aucune raison de peser 2 Mo. SVG excepté : il est vectoriel et transmis
+ * tel quel.
  */
 export const LOGO_FILE_MAX_BYTES = 10 * 1024 * 1024;
-
-/**
- * Côté le plus long de l'image recompressée (px). 512 couvre un affichage ≤ 128 px en
- * écran retina, sans perte visible.
- */
-export const LOGO_MAX_DIMENSION = 512;
-
-/** Qualité de réencodage WebP : visuellement identique à l'original à cette taille. */
-export const LOGO_QUALITY = 0.85;
 
 /**
  * Longueur maximale d'une URL `data:` **après compression** (≈ 150 Kio binaires).

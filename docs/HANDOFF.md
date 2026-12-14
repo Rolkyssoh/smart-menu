@@ -2,30 +2,31 @@
 
 > Fichier **vivant** : réécrit à la fin de chaque session de travail (humain ou agent).
 > Une nouvelle session le lit **avant** de toucher au code.
-> Dernière mise à jour : **2026-12-14 10:55** par **agent DSH (session harnais)**.
+> Dernière mise à jour : **2026-12-14 11:15** par **agent DSH (session harnais)**.
 
 ## 1. État vérifié (la preuve, pas l'impression)
 
 `pnpm check` (pnpm 11.28.5) → **GREEN, exit 0** sur une machine sans sandbox. Dans le
-sandbox DSH : 10 étapes vertes sur 11, seul le build Vite est `BLOQUÉ` (esbuild ne peut
+sandbox DSH : 11 étapes vertes sur 12, seul le build Vite est `BLOQUÉ` (esbuild ne peut
 pas lancer de process enfant).
 
 ```
-RÉSULTAT : GREEN  (≈40 s)
+RÉSULTAT : INCOMPLETE  (≈55 s)
   ✓ environnement (Node, dépendances)              PASS
   ✓ typecheck (11 projets, tsc --noEmit)           PASS (11/11)
   ✓ lint (eslint .)                                PASS (0 erreur)
-  ✓ test de comportement (mock ApiClient)          PASS   (25)
-  ✓ règles métier partagées (packages/domain)      PASS   (20)
-  ✓ validation Zod des formulaires                 PASS   (5)
-  ✓ tests unitaires admin                          PASS   (4)
-  ✓ tests unitaires client (TDD)                   PASS   (118)
+  ✓ test de comportement (mock ApiClient)          PASS   (39)
+  ✓ règles métier partagées (packages/domain)      PASS   (21)
+  ✓ validation Zod des formulaires                 PASS   (8)
+  ✓ tests unitaires admin                          PASS   (9)
+  ✓ tests unitaires restaurant                     PASS   (4)
+  ✓ tests unitaires client (TDD)                   PASS   (125)
   ✓ build API Nest (tsc → dist/api)                PASS
-  ✓ tests serveur (apps/api)                       PASS   (119)
-  ✓ build (vite build x3)                          PASS (3/3 apps)
+  ✓ tests serveur (apps/api)                       PASS   (120)
+  ⚠ build (vite build x3)                          BLOCKED
 ```
 
-**321 tests.** L'ordre est volontaire : le build de l'API précède les tests serveur, car
+**326 tests.** L'ordre est volontaire : le build de l'API précède les tests serveur, car
 le test de fumée HTTP démarre la **vraie** application depuis `dist/api` (décorateurs).
 
 Serveur HTTP **exécuté** contre PostgreSQL (base `smart_menu`, migrée puis seedée) :
@@ -50,6 +51,8 @@ de test a été arrêté après vérification.
 
 | Fonctionnalité | Preuve exécutable | Statut |
 |---|---|---|
+| **Créer un ingrédient depuis le formulaire de plat** : bouton « Ajouter un ingrédient » dans le formulaire de plat, qui ouvre **le même** formulaire d'ingrédient (`IngredientForm` partagé), l'enregistre, se referme et **sélectionne** l'ingrédient créé | `apps/restaurant/tests/menu-form.test.ts` (4 cas : ajout, pas de doublon, ordre/source intacte, cocher/décocher) — suite restaurant **4/4** (nouvelle étape du `pnpm check`) ; **non exercé en navigateur** | **done** |
+| **Photo de plat, même comportement que le logo** : champ image (choisir / retirer / aperçu / poids réel) qui recompresse dans le navigateur (512 px WebP via `@resto-qr/ui`, partagé avec le logo) ; le serveur stocke la data URL en fichier content-addressed et renvoie `/api/uploads/dishes/<hash>.<ext>` | `http.test.ts` (photo → URL courte servie + signature PNG, `photoUrl: null` efface, photo brute → 413 `photo_too_large`) ; `apps/admin/tests/image-resize.test.ts` importe désormais `@resto-qr/ui` ; suite API **120/120** | **done** |
 | **4 catégories de base dans tout menu** (Entrées, Plats, Boissons, Desserts — `BASE_CATEGORIES` du domaine) : créées à l'ouverture d'un restaurant (`AuthCore.createRestaurant`), menu de démo aligné (thé à la menthe → Boissons), client : icône retrouvée par id **ou** par libellé FR (`categoryIconKey`) | `auth.test.ts` (création → 4 catégories, démo intacte), `api-core.test.ts` / `menu-admin.test.ts` / `seed-data.test.ts` mis à jour, `http.test.ts` (« restaurant neuf démarre avec les 4 catégories, menu vide »), `tests/domain.test.ts` (+1), `client-menu-browsing.test.ts` (+3) — suite API **119/119**, total **321** | **done** |
 | **CRUD du menu côté serveur** (catégories, plats, ingrédients) : routes `manager` (`POST/PATCH/DELETE categories`, `POST/PATCH/DELETE dishes`, `GET/POST/PATCH/DELETE ingredients`), validations (nom FR obligatoire, prix ≥ 0 arrondi, position entière, allergènes, photoUrl, `ingredientIds`), catégorie non vide protégée (409), plat commandé protégé (409), isolation multi-tenant | `apps/api/tests/menu-admin.test.ts` (17 cas in-process) + `http.test.ts` (+4 : gérant crée ingrédient/catégorie/plat, serveur non gérant → 403, autre restaurant → 403, catégorie non vide 409 + ingrédient retiré du plat) — suite API **117/117** | **done** |
 | **`MemoryStore` multi-restaurant** : menus et catalogues d'ingrédients indexés par restaurant (un restaurant créé depuis l'admin démarre avec un menu vide) | régression révélée par les tests HTTP (menu d'un 2e restaurant vide) ; suite API 117/117 | **done** |
@@ -96,6 +99,13 @@ calcul de prix n'y est réécrit, aucun framework n'est requis pour le tester.
 
 ## 3. Ce qui est cassé, incomplet ou bloqué
 
+- **Nouveaux parcours UI non exercés en navigateur** (build Vite bloqué) : formulaire
+  d'ingrédient imbriqué dans le formulaire de plat, sélection après création, champ photo
+  de plat (compression + aperçu). Typecheck, validation Zod et règles pures de sélection
+  sont couverts ; pas le rendu ni les clics.
+- **Photo de plat : le mock garde la data URL**, le serveur la convertit en
+  `/api/uploads/dishes/…` (même validation `photoValue` dans le cœur) ; les apps utilisent
+  HTTP. Fichiers de photos non purgés : même dette que les logos (content-addressed).
 - **Restaurants déjà en base sans catégories de base** : la création provisionne désormais
   les 4 catégories, et `pnpm db:seed` recrée le menu de démo avec elles. Un restaurant créé
   **avant** ce changement (ou une base non re-seedée) garde son menu tel quel : relancer
@@ -141,6 +151,27 @@ avec une vraie base PostgreSQL pour `PrismaStore`) sur une machine normale — e
 
 ## 5. Fichiers / contrats touchés (session courante)
 
+- `packages/ui/src/image.ts` — **nouveau** : `compressImageFile`, `fitWithin`, `formatBytes`,
+  `IMAGE_MAX_DIMENSION`, `IMAGE_QUALITY` (partagés logo ↔ photo de plat) ; l'ancien
+  `apps/admin/src/services/image-resize.ts` est supprimé ; `LOGO_MAX_DIMENSION` /
+  `LOGO_QUALITY` sortis de `@resto-qr/validation`.
+- `apps/api/src/http/logo-storage.ts` — `ImageStorage` par dossier (`logos`, `dishes`),
+  `createFileDishPhotoStorage`, `decodeDishPhotoDataUrl` (`photo_invalid` /
+  `photo_too_large`).
+- `apps/api/src/http/menu.controller.ts`, `api-core.provider.ts`, `app.module.ts` —
+  `DISH_PHOTO_STORAGE` : data URL de photo → fichier + URL courte.
+- `apps/restaurant/src/pages/MenuAdmin.tsx` — `IngredientForm` partagé (onglet + plat),
+  bouton « Ajouter un ingrédient », sélection du créé, `DishPhotoInput`.
+- `apps/restaurant/src/components/DishPhotoInput.tsx` — **nouveau** : photo de plat
+  (choisir/retirer/aperçu/poids), compression via `@resto-qr/ui`.
+- `apps/restaurant/src/services/menu-form.ts` — **nouveau** : `selectIngredient`,
+  `toggleIngredient` (purs).
+- `apps/restaurant/tests/` — **nouveau** : `run.ts`, `tsconfig.json`, `menu-form.test.ts` ;
+  `scripts/check.mjs` — étape « tests unitaires restaurant » (12 étapes) ; `package.json` —
+  `test:restaurant` (et dans `test:all`).
+- `packages/i18n/src/index.ts` — clés `restaurant.menuPhoto*` (4 langues).
+- `apps/api/tests/http.test.ts` — cas photo de plat ; `apps/admin/tests/image-resize.test.ts`
+  — importe `@resto-qr/ui`.
 - `packages/domain/src/index.ts` — `BASE_CATEGORIES` (Entrées 1, Plats 2, Boissons 3,
   Desserts 4, libellés FR/EN/AR/ES) ; `apps/api/src/core/menu.ts` — `seedBaseCategories` ;
   `apps/api/src/core/auth.ts` — appel à la création d'un restaurant ; `apps/api/src/seed.ts`
@@ -379,6 +410,18 @@ avec une vraie base PostgreSQL pour `PrismaStore`) sur une machine normale — e
 
 ## 6. Décisions et pièges rencontrés
 
+- **Un seul formulaire d'ingrédient** (`IngredientForm` dans `MenuAdmin.tsx`) : l'onglet
+  Ingrédients et le formulaire de plat utilisent le même composant. Imbriqué dans le
+  `<form>` du plat, il est rendu en `<div>` (HTML interdit les formulaires imbriqués) ;
+  Entrée y soumet l'ingrédient, pas le plat. L'ingrédient créé est ajouté à la sélection
+  par `selectIngredient` (règle pure testée).
+- **Compression d'image partagée** : `@resto-qr/ui/src/image.ts` (512 px WebP, `fitWithin`,
+  `formatBytes`) sert le logo (admin) et la photo de plat (terminal). Les constantes de
+  dimension/qualité vivent dans l'UI ; `@resto-qr/validation` garde les limites de fichier
+  et d'URL (`LOGO_FILE_MAX_BYTES`, `LOGO_DATA_URL_MAX_LENGTH`).
+- **Photos de plats stockées comme les logos** : `ImageStorage` par dossier (`logos`,
+  `dishes`), nom content-addressed, URL courte servie par l'API (`/api/uploads/dishes/…`),
+  `413 photo_too_large` / `400 photo_invalid`. Même dette de purge que les logos.
 - **Catégories de base = point de départ, pas liste fermée.** Les 4 catégories (Entrées,
   Plats, Boissons, Desserts) sont créées à l'ouverture de chaque restaurant depuis
   `BASE_CATEGORIES` (domaine) ; le gérant peut ensuite les renommer, les déplacer, les

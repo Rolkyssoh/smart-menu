@@ -25,8 +25,9 @@
     "test:domain": "node tests/domain.test.ts",
     "test:validation": "node packages/validation/tests/forms.test.ts",
     "test:admin": "node apps/admin/tests/run.ts",
+    "test:restaurant": "node apps/restaurant/tests/run.ts",
     "test:api": "node apps/api/tests/run.ts",
-    "test:all": "pnpm test && pnpm test:domain && pnpm test:validation && pnpm test:admin && pnpm test:api && pnpm test:client",
+    "test:all": "pnpm test && pnpm test:domain && pnpm test:validation && pnpm test:admin && pnpm test:restaurant && pnpm test:api && pnpm test:client",
 
     "api:typecheck": "pnpm --filter @resto-qr/api run typecheck",
     "api:typecheck:tests": "pnpm --filter @resto-qr/api run typecheck:tests",

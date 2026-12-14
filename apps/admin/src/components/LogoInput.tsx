@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { useTranslation } from '@resto-qr/i18n';
+import { compressImageFile, formatBytes } from '@resto-qr/ui';
 import { LOGO_DATA_URL_MAX_LENGTH, LOGO_FILE_MAX_BYTES } from '@resto-qr/validation';
-import { compressImageFile, formatBytes } from '../services/image-resize';
 import { logoFieldState } from './logo-field';
 
 interface LogoInputProps {
@@ -30,8 +30,8 @@ export function LogoInput({ id, value, onChange, inputClassName }: LogoInputProp
   }, [value]);
 
   /**
-   * Le fichier est **recompressé avant l'envoi** (`image-resize.ts`) : un logo affiché
-   * à 80 px n'a pas besoin de peser 2 Mo. L'aperçu affiche le poids réel obtenu.
+   * Le fichier est **recompressé avant l'envoi** (`@resto-qr/ui` : `compressImageFile`) :
+   * un logo affiché à 80 px n'a pas besoin de peser 2 Mo. L'aperçu affiche le poids réel.
    */
   const selectFile = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];

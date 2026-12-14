@@ -15,6 +15,7 @@ import {
   API_STORE_PROVIDER,
   AUTH_CORE_PROVIDER,
   LOGO_STORAGE_PROVIDER,
+  DISH_PHOTO_STORAGE_PROVIDER,
 } from './api-core.provider.ts';
 import { ApiExceptionFilter } from './api-exception.filter.ts';
 import { AuthGuard, RolesGuard } from './auth.ts';
@@ -43,6 +44,7 @@ import { UsersController } from './users.controller.ts';
     API_CORE_PROVIDER,
     AUTH_CORE_PROVIDER,
     LOGO_STORAGE_PROVIDER,
+    DISH_PHOTO_STORAGE_PROVIDER,
     AuthGuard,
     RolesGuard,
     { provide: APP_FILTER, useClass: ApiExceptionFilter },

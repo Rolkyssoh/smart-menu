@@ -645,6 +645,63 @@ test('un gérant crée ingrédient, catégorie et plat, et ils apparaissent au m
   );
 });
 
+test('la photo d’un plat envoyée en data URL est stockée en fichier et servie', async () => {
+  const owned = await ownedRestaurant(menuId());
+  const token = await login(owned.managerEmail, 'mot-de-passe-1234');
+  const base = `/api/restaurants/${owned.id}`;
+
+  const category = (await (
+    await postJson(`${base}/categories`, { name: { fr: 'Spécialités' } }, token)
+  ).json()) as Category;
+
+  const dishResponse = await postJson(
+    `${base}/dishes`,
+    {
+      categoryId: category.id,
+      name: { fr: 'Pastilla' },
+      description: { fr: '' },
+      price: 70,
+      photoUrl: TINY_PNG,
+    },
+    token
+  );
+  assert.equal(dishResponse.status, 201);
+  const dish = (await dishResponse.json()) as Dish;
+
+  // Comme le logo : data URL → fichier content-addressed + URL courte, servie par l'API.
+  assert.match(dish.photoUrl ?? '', /^\/api\/uploads\/dishes\/[0-9a-f]{16}\.png$/);
+  const image = await get(dish.photoUrl ?? '');
+  assert.equal(image.status, 200, 'la photo est servie par l’API');
+  const bytes = Buffer.from(await image.arrayBuffer());
+  assert.equal(bytes.subarray(1, 4).toString('latin1'), 'PNG', 'signature PNG intacte');
+
+  // Retirer la photo (photoUrl: null) efface le champ.
+  const clearedResponse = await fetch(`${baseUrl}${base}/dishes/${dish.id}`, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+    body: JSON.stringify({ photoUrl: null }),
+  });
+  assert.equal(clearedResponse.status, 200);
+  const cleared = (await clearedResponse.json()) as Dish;
+  assert.equal(cleared.photoUrl, undefined);
+
+  // Une photo non compressée est refusée en 413 photo_too_large.
+  const oversized = `data:image/png;base64,${'A'.repeat(300_000)}`;
+  const refused = await postJson(
+    `${base}/dishes`,
+    {
+      categoryId: category.id,
+      name: { fr: 'Photo lourde' },
+      description: { fr: '' },
+      price: 10,
+      photoUrl: oversized,
+    },
+    token
+  );
+  assert.equal(refused.status, 413);
+  assert.equal(((await refused.json()) as { code?: string }).code, 'photo_too_large');
+});
+
 test('un serveur (non gérant) ne peut pas modifier le menu (403)', async () => {
   const suffix = menuId();
   const owned = await ownedRestaurant(suffix);

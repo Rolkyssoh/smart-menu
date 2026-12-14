@@ -10,10 +10,11 @@
  *   5. domain     — règles métier partagées, packages/domain (node:test, in-process)
  *   6. validation — schémas Zod des formulaires (node:test, in-process)
  *   7. admin      — tests unitaires de l'app admin (node:test, in-process)
- *   8. unit       — tests unitaires de l'app client (node:test, in-process)
- *   9. api        — cœur du serveur, apps/api (node:test, in-process)
- *  10. api-build  — compilation du serveur Nest (tsc → dist/api)
- *  11. build      — vite build des 3 apps (sauté si l'environnement bloque les process enfants)
+ *   8. restaurant — tests unitaires du terminal restaurant (node:test, in-process)
+ *   9. unit       — tests unitaires de l'app client (node:test, in-process)
+ *  10. api        — cœur du serveur, apps/api (node:test, in-process)
+ *  11. api-build  — compilation du serveur Nest (tsc → dist/api)
+ *  12. build      — vite build des 3 apps (sauté si l'environnement bloque les process enfants)
  *
  * Codes de sortie :
  *   0 = tout est vert → on peut dire « terminé »
@@ -238,6 +239,31 @@ run({ id: 'admin', label: 'tests unitaires admin' }, () => {
     return { status: 'FAIL', detail: 'un test admin en échec → voir les assertions ci-dessus' };
   }
   return { status: 'PASS', detail: 'champ logo (nom de fichier, lecture seule)' };
+});
+
+// Tests unitaires du terminal restaurant ------------------------------------
+run({ id: 'restaurant', label: 'tests unitaires restaurant' }, () => {
+  const testsDir = join(ROOT, 'apps', 'restaurant', 'tests');
+  const runner = join(testsDir, 'run.ts');
+  if (!existsSync(runner)) {
+    return { status: 'FAIL', detail: 'apps/restaurant/tests/run.ts manquant' };
+  }
+  const tsc = nodeBin('typescript/bin/tsc');
+  const tc = spawn(NODE, [tsc, '--noEmit', '-p', testsDir]);
+  if (tc.status !== 0) {
+    return {
+      status: 'FAIL',
+      detail: 'typecheck des tests restaurant en échec → voir les erreurs ci-dessus',
+    };
+  }
+  const args = [];
+  if (NODE_MAJOR === 22) args.push('--experimental-strip-types');
+  args.push(runner);
+  const r = spawn(NODE, args);
+  if (r.status !== 0) {
+    return { status: 'FAIL', detail: 'un test restaurant en échec → voir les assertions ci-dessus' };
+  }
+  return { status: 'PASS', detail: 'sélection des ingrédients du formulaire de plat' };
 });
 
 // 6. tests unitaires de l'app client (TDD) ---------------------------------

@@ -18,6 +18,8 @@ import type {
 import { api } from '../api';
 import { useAuth } from '../store';
 import { CloseIcon, PlusIcon } from '../components/Icons';
+import { DishPhotoInput } from '../components/DishPhotoInput';
+import { selectIngredient, toggleIngredient as toggleIngredientSelection } from '../services/menu-form';
 
 // ---------------------------------------------------------------------------
 // Styles partagés (mêmes tokens que Manage / Orders)
@@ -329,6 +331,7 @@ function DishesSection({
   const { t } = useTranslation();
   const [form, setForm] = useState<DishFormState | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
+  const [addingIngredient, setAddingIngredient] = useState(false);
   const formOpen = form !== null;
   const editingId = form?.id ?? null;
 
@@ -339,6 +342,7 @@ function DishesSection({
   const catalog = sortedIngredients(ingredients);
 
   const startCreate = () => {
+    setAddingIngredient(false);
     setForm({
       id: null,
       name: '',
@@ -352,6 +356,7 @@ function DishesSection({
   };
 
   const startEdit = (dish: Dish) => {
+    setAddingIngredient(false);
     setForm({
       id: dish.id,
       name: dish.name.fr,
@@ -364,21 +369,21 @@ function DishesSection({
     });
   };
 
+  const closeForm = () => {
+    setForm(null);
+    setAddingIngredient(false);
+  };
+
   const patch = (changes: Partial<DishFormState>) => {
     setForm((current) => (current ? { ...current, ...changes } : current));
   };
 
   const toggleIngredient = (ingredientId: string) => {
-    setForm((current) => {
-      if (!current) return current;
-      const selected = current.ingredientIds.includes(ingredientId);
-      return {
-        ...current,
-        ingredientIds: selected
-          ? current.ingredientIds.filter((id) => id !== ingredientId)
-          : [...current.ingredientIds, ingredientId],
-      };
-    });
+    setForm((current) =>
+      current
+        ? { ...current, ingredientIds: toggleIngredientSelection(current.ingredientIds, ingredientId) }
+        : current
+    );
   };
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
@@ -408,13 +413,13 @@ function DishesSection({
         ? api.updateDish(restaurantId, form.id, payload)
         : api.createDish(restaurantId, payload)
     );
-    if (ok) setForm(null);
+    if (ok) closeForm();
   };
 
   const remove = async (dish: Dish) => {
     if (!window.confirm(t('restaurant.menuDeleteDishConfirm', { name: dish.name.fr }))) return;
     const ok = await mutate(() => api.deleteDish(restaurantId, dish.id));
-    if (ok && form?.id === dish.id) setForm(null);
+    if (ok && form?.id === dish.id) closeForm();
   };
 
   const knownCategoryIds = new Set(categories.map((category) => category.id));
@@ -435,7 +440,7 @@ function DishesSection({
             </h2>
             <button
               type="button"
-              onClick={() => setForm(null)}
+              onClick={closeForm}
               aria-label={t('common.close')}
               className="flex h-8 w-8 items-center justify-center rounded-full bg-cream text-ink"
             >
@@ -498,20 +503,11 @@ function DishesSection({
             </select>
           </label>
 
-          <label className="block text-sm font-medium text-ink">
-            {t('restaurant.menuPhotoUrl')}
-            <input
-              type="text"
-              inputMode="url"
-              value={form.photoUrl}
-              onChange={(event) => patch({ photoUrl: event.target.value })}
-              placeholder="/images/plat.jpg"
-              className={`mt-1 ${INPUT_CLASS}`}
-            />
-            <span className="mt-1 block text-xs font-normal text-muted">
-              {t('restaurant.menuPhotoUrlHint')}
-            </span>
-          </label>
+          <DishPhotoInput
+            value={form.photoUrl}
+            onChange={(photoUrl) => patch({ photoUrl })}
+            inputClassName={INPUT_CLASS}
+          />
 
           <fieldset>
             <legend className="text-sm font-medium text-ink">
@@ -544,6 +540,39 @@ function DishesSection({
                 })}
               </div>
             )}
+            {/* Créer un ingrédient sans quitter le formulaire de plat : même formulaire
+                que l'onglet Ingrédients ; à l'enregistrement il est référencé et coché. */}
+            {addingIngredient ? (
+              <IngredientForm
+                embedded
+                restaurantId={restaurantId}
+                busy={busy}
+                mutate={mutate}
+                onError={onError}
+                onCancel={() => setAddingIngredient(false)}
+                onSaved={(created) => {
+                  setForm((current) =>
+                    current
+                      ? {
+                          ...current,
+                          ingredientIds: selectIngredient(current.ingredientIds, created.id),
+                        }
+                      : current
+                  );
+                  setAddingIngredient(false);
+                }}
+              />
+            ) : (
+              <button
+                type="button"
+                onClick={() => setAddingIngredient(true)}
+                disabled={busy}
+                className={`mt-2 inline-flex items-center gap-1.5 ${SMALL_BUTTON}`}
+              >
+                <PlusIcon className="h-3.5 w-3.5" />
+                {t('restaurant.menuAddIngredient')}
+              </button>
+            )}
           </fieldset>
 
           <div className="flex items-center justify-between gap-3">
@@ -560,7 +589,7 @@ function DishesSection({
             <button type="submit" disabled={busy} className={PRIMARY_BUTTON}>
               {t('common.save')}
             </button>
-            <button type="button" onClick={() => setForm(null)} className={SECONDARY_BUTTON}>
+            <button type="button" onClick={closeForm} className={SECONDARY_BUTTON}>
               {t('common.cancel')}
             </button>
           </div>
@@ -901,8 +930,6 @@ interface IngredientsSectionProps {
 }
 
 interface IngredientFormState {
-  /** `null` en création. */
-  id: string | null;
   name: string;
   price: string;
   removable: boolean;
@@ -912,56 +939,71 @@ interface IngredientFormState {
   allergen: Allergen | '';
 }
 
-function IngredientsSection({
-  restaurantId,
-  ingredients,
-  busy,
-  mutate,
-  onError,
-}: IngredientsSectionProps) {
-  const { t } = useTranslation();
-  const [form, setForm] = useState<IngredientFormState | null>(null);
-  const formRef = useRef<HTMLFormElement>(null);
-  const formOpen = form !== null;
-  const editingId = form?.id ?? null;
-
-  useEffect(() => {
-    if (formOpen) formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }, [formOpen, editingId]);
-
-  const ordered = sortedIngredients(ingredients);
-
-  const startCreate = () => {
-    setForm({
-      id: null,
+function ingredientFormState(ingredient?: Ingredient): IngredientFormState {
+  if (!ingredient) {
+    return {
       name: '',
       price: '0',
       removable: true,
       optional: false,
       available: true,
       allergen: '',
-    });
+    };
+  }
+  return {
+    name: ingredient.name.fr,
+    price: String(ingredient.price),
+    removable: ingredient.removable,
+    optional: ingredient.optional,
+    available: ingredient.available,
+    allergen: ingredient.allergen ?? '',
   };
+}
 
-  const startEdit = (ingredient: Ingredient) => {
-    setForm({
-      id: ingredient.id,
-      name: ingredient.name.fr,
-      price: String(ingredient.price),
-      removable: ingredient.removable,
-      optional: ingredient.optional,
-      available: ingredient.available,
-      allergen: ingredient.allergen ?? '',
-    });
-  };
+interface IngredientFormProps {
+  restaurantId: string;
+  /** Ingrédient à modifier ; absent = création. */
+  existing?: Ingredient;
+  busy: boolean;
+  mutate: Mutate;
+  onError: (message: string) => void;
+  /** Appelé avec l'ingrédient créé ou mis à jour (le catalogue est déjà rechargé). */
+  onSaved: (ingredient: Ingredient) => void;
+  onCancel: () => void;
+  /**
+   * `true` quand le formulaire est ouvert **dans** le formulaire de plat : il est alors
+   * rendu en `<div>` (le HTML interdit les `<form>` imbriqués).
+   */
+  embedded?: boolean;
+}
+
+/**
+ * Formulaire d'ajout / modification d'un ingrédient — **le même** dans l'onglet
+ * Ingrédients et dans le formulaire de plat (bouton « Ajouter un ingrédient »).
+ */
+function IngredientForm({
+  restaurantId,
+  existing,
+  busy,
+  mutate,
+  onError,
+  onSaved,
+  onCancel,
+  embedded = false,
+}: IngredientFormProps) {
+  const { t } = useTranslation();
+  const [form, setForm] = useState<IngredientFormState>(() => ingredientFormState(existing));
+  const formRef = useRef<HTMLFormElement>(null);
+
+  useEffect(() => {
+    if (!embedded) formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [embedded]);
 
   const patch = (changes: Partial<IngredientFormState>) => {
-    setForm((current) => (current ? { ...current, ...changes } : current));
+    setForm((current) => ({ ...current, ...changes }));
   };
 
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!form) return;
+  const submit = async () => {
     const validation = ingredientFormSchema.safeParse({
       name: form.name,
       price: form.price,
@@ -974,20 +1016,172 @@ function IngredientsSection({
       onError(t(issueKey(validation.error)));
       return;
     }
-    const existing = form.id
-      ? ingredients.find((ingredient) => ingredient.id === form.id)
-      : undefined;
     const payload = {
       ...validation.data,
       name: withFrench(existing?.name, validation.data.name.fr),
     };
-    const ok = await mutate(() =>
-      form.id
-        ? api.updateIngredient(restaurantId, form.id, payload)
-        : api.createIngredient(restaurantId, payload)
-    );
-    if (ok) setForm(null);
+    let saved: Ingredient | undefined;
+    const ok = await mutate(async () => {
+      saved = existing
+        ? await api.updateIngredient(restaurantId, existing.id, payload)
+        : await api.createIngredient(restaurantId, payload);
+    });
+    if (ok && saved) onSaved(saved);
   };
+
+  const content = (
+    <>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="font-bold text-ink">
+          {existing ? t('restaurant.menuEditIngredient') : t('restaurant.menuAddIngredient')}
+        </h2>
+        <button
+          type="button"
+          onClick={onCancel}
+          aria-label={t('common.close')}
+          className="flex h-8 w-8 items-center justify-center rounded-full bg-cream text-ink"
+        >
+          <CloseIcon className="h-4 w-4" />
+        </button>
+      </div>
+
+      <label className="block text-sm font-medium text-ink">
+        {t('restaurant.menuIngredientName')}
+        <input
+          required
+          value={form.name}
+          onChange={(event) => patch({ name: event.target.value })}
+          className={`mt-1 ${INPUT_CLASS}`}
+        />
+      </label>
+
+      <label className="block text-sm font-medium text-ink">
+        {t('restaurant.menuIngredientPrice')}
+        <input
+          required
+          type="number"
+          inputMode="decimal"
+          min={0}
+          step="0.01"
+          value={form.price}
+          onChange={(event) => patch({ price: event.target.value })}
+          className={`mt-1 ${INPUT_CLASS}`}
+        />
+      </label>
+
+      <label className="block text-sm font-medium text-ink">
+        {t('restaurant.menuAllergen')}
+        <select
+          value={form.allergen}
+          onChange={(event) => patch({ allergen: event.target.value as Allergen | '' })}
+          className={`mt-1 ${INPUT_CLASS}`}
+        >
+          <option value="">{t('restaurant.menuAllergenNone')}</option>
+          {ALLERGEN_VALUES.map((allergen) => (
+            <option key={allergen} value={allergen}>
+              {t(`allergens.${allergen}`)}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <div className="space-y-2">
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-sm font-medium text-ink">{t('restaurant.menuRemovable')}</span>
+          <Toggle
+            on={form.removable}
+            onClick={() => patch({ removable: !form.removable })}
+            label={t('restaurant.menuRemovable')}
+            disabled={busy}
+          />
+        </div>
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-sm font-medium text-ink">{t('restaurant.menuOptional')}</span>
+          <Toggle
+            on={form.optional}
+            onClick={() => patch({ optional: !form.optional })}
+            label={t('restaurant.menuOptional')}
+            disabled={busy}
+          />
+        </div>
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-sm font-medium text-ink">{t('restaurant.menuAvailable')}</span>
+          <Toggle
+            on={form.available}
+            onClick={() => patch({ available: !form.available })}
+            label={t('restaurant.menuAvailable')}
+            disabled={busy}
+          />
+        </div>
+      </div>
+
+      <div className="flex flex-wrap gap-2 pt-1">
+        {embedded ? (
+          <button
+            type="button"
+            onClick={() => void submit()}
+            disabled={busy}
+            className={PRIMARY_BUTTON}
+          >
+            {t('common.save')}
+          </button>
+        ) : (
+          <button type="submit" disabled={busy} className={PRIMARY_BUTTON}>
+            {t('common.save')}
+          </button>
+        )}
+        <button type="button" onClick={onCancel} className={SECONDARY_BUTTON}>
+          {t('common.cancel')}
+        </button>
+      </div>
+    </>
+  );
+
+  if (embedded) {
+    return (
+      <div
+        className="mt-2 space-y-3 rounded-xl border border-forest/30 bg-cream p-3"
+        // Imbriqué dans le <form> du plat : Entrée ne doit pas enregistrer le plat par
+        // erreur, mais soumettre le formulaire d'ingrédient (comme dans son onglet).
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
+            event.preventDefault();
+            void submit();
+          }
+        }}
+      >
+        {content}
+      </div>
+    );
+  }
+
+  return (
+    <form
+      ref={formRef}
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        void submit();
+      }}
+      className="space-y-3 rounded-2xl border border-tan bg-white p-4 shadow-sm"
+    >
+      {content}
+    </form>
+  );
+}
+
+function IngredientsSection({
+  restaurantId,
+  ingredients,
+  busy,
+  mutate,
+  onError,
+}: IngredientsSectionProps) {
+  const { t } = useTranslation();
+  /** `undefined` = fermé, `null` = création, chaîne = id de l'ingrédient en cours d'édition. */
+  const [target, setTarget] = useState<string | null | undefined>(undefined);
+  const editing = target ? ingredients.find((ingredient) => ingredient.id === target) : undefined;
+  const ordered = sortedIngredients(ingredients);
 
   const remove = async (ingredient: Ingredient) => {
     if (
@@ -996,115 +1190,29 @@ function IngredientsSection({
       return;
     }
     const ok = await mutate(() => api.deleteIngredient(restaurantId, ingredient.id));
-    if (ok && form?.id === ingredient.id) setForm(null);
+    if (ok && target === ingredient.id) setTarget(undefined);
   };
 
   return (
     <div className="mt-4">
-      {form ? (
-        <form
-          ref={formRef}
-          noValidate
-          onSubmit={(event) => void submit(event)}
-          className="space-y-3 rounded-2xl border border-tan bg-white p-4 shadow-sm"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="font-bold text-ink">
-              {form.id ? t('restaurant.menuEditIngredient') : t('restaurant.menuAddIngredient')}
-            </h2>
-            <button
-              type="button"
-              onClick={() => setForm(null)}
-              aria-label={t('common.close')}
-              className="flex h-8 w-8 items-center justify-center rounded-full bg-cream text-ink"
-            >
-              <CloseIcon className="h-4 w-4" />
-            </button>
-          </div>
-
-          <label className="block text-sm font-medium text-ink">
-            {t('restaurant.menuIngredientName')}
-            <input
-              required
-              value={form.name}
-              onChange={(event) => patch({ name: event.target.value })}
-              className={`mt-1 ${INPUT_CLASS}`}
-            />
-          </label>
-
-          <label className="block text-sm font-medium text-ink">
-            {t('restaurant.menuIngredientPrice')}
-            <input
-              required
-              type="number"
-              inputMode="decimal"
-              min={0}
-              step="0.01"
-              value={form.price}
-              onChange={(event) => patch({ price: event.target.value })}
-              className={`mt-1 ${INPUT_CLASS}`}
-            />
-          </label>
-
-          <label className="block text-sm font-medium text-ink">
-            {t('restaurant.menuAllergen')}
-            <select
-              value={form.allergen}
-              onChange={(event) => patch({ allergen: event.target.value as Allergen | '' })}
-              className={`mt-1 ${INPUT_CLASS}`}
-            >
-              <option value="">{t('restaurant.menuAllergenNone')}</option>
-              {ALLERGEN_VALUES.map((allergen) => (
-                <option key={allergen} value={allergen}>
-                  {t(`allergens.${allergen}`)}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <div className="space-y-2">
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-sm font-medium text-ink">
-                {t('restaurant.menuRemovable')}
-              </span>
-              <Toggle
-                on={form.removable}
-                onClick={() => patch({ removable: !form.removable })}
-                label={t('restaurant.menuRemovable')}
-                disabled={busy}
-              />
-            </div>
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-sm font-medium text-ink">{t('restaurant.menuOptional')}</span>
-              <Toggle
-                on={form.optional}
-                onClick={() => patch({ optional: !form.optional })}
-                label={t('restaurant.menuOptional')}
-                disabled={busy}
-              />
-            </div>
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-sm font-medium text-ink">{t('restaurant.menuAvailable')}</span>
-              <Toggle
-                on={form.available}
-                onClick={() => patch({ available: !form.available })}
-                label={t('restaurant.menuAvailable')}
-                disabled={busy}
-              />
-            </div>
-          </div>
-
-          <div className="flex flex-wrap gap-2 pt-1">
-            <button type="submit" disabled={busy} className={PRIMARY_BUTTON}>
-              {t('common.save')}
-            </button>
-            <button type="button" onClick={() => setForm(null)} className={SECONDARY_BUTTON}>
-              {t('common.cancel')}
-            </button>
-          </div>
-        </form>
+      {target !== undefined ? (
+        <IngredientForm
+          key={target ?? 'new'}
+          restaurantId={restaurantId}
+          existing={editing}
+          busy={busy}
+          mutate={mutate}
+          onError={onError}
+          onSaved={() => setTarget(undefined)}
+          onCancel={() => setTarget(undefined)}
+        />
       ) : (
-        <button type="button" onClick={startCreate} disabled={busy} className={PRIMARY_BUTTON}>
+        <button
+          type="button"
+          onClick={() => setTarget(null)}
+          disabled={busy}
+          className={PRIMARY_BUTTON}
+        >
           <PlusIcon className="h-4 w-4" />
           {t('restaurant.menuAddIngredient')}
         </button>
@@ -1157,7 +1265,7 @@ function IngredientsSection({
               <div className="mt-2 flex flex-wrap gap-2">
                 <button
                   type="button"
-                  onClick={() => startEdit(ingredient)}
+                  onClick={() => setTarget(ingredient.id)}
                   disabled={busy}
                   className={SMALL_BUTTON}
                 >

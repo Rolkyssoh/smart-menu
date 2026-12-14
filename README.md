@@ -109,8 +109,12 @@ slug. L'admin et le terminal affichent le lien et téléchargent l'image QR (SVG
 
 Le **gérant du restaurant** gère son menu depuis le terminal, onglet « Menu » : CRUD des
 catégories, des plats (prix, catégorie, ingrédients, photo) et des ingrédients
-(prix du supplément, retrait possible, allergène). Les règles sont côté serveur
-(`apps/api/src/core/menu.ts`) et rejouées à l'identique par le mock.
+(prix du supplément, retrait possible, allergène). Depuis le formulaire d'un plat, un
+bouton « Ajouter un ingrédient » ouvre le **même** formulaire d'ingrédient ; l'ingrédient
+créé est immédiatement sélectionné. La photo du plat se choisit, s'aperçoit et se
+recompresse comme le logo (512 px WebP), puis est stockée en fichier côté serveur
+(`/api/uploads/dishes/…`). Les règles sont côté serveur (`apps/api/src/core/menu.ts`) et
+rejouées à l'identique par le mock.
 
 Tout menu neuf démarre avec les **4 catégories de base** — Entrées, Plats, Boissons,
 Desserts (`BASE_CATEGORIES` dans `@resto-qr/domain`) : ce sont elles que le client affiche
