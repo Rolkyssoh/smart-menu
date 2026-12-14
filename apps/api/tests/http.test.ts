@@ -772,3 +772,74 @@ test('supprimer une catégorie non vide est refusé en 409, et l’ingrédient s
   const reread = menu.dishes.find((item) => item.id === dish.id);
   assert.deepEqual(reread?.ingredients, [], 'l’ingrédient supprimé disparaît du plat');
 });
+
+// ---------------------------------------------------------------------------
+// Temps réel du menu : client et personnel prévenus, autres restaurants isolés
+// ---------------------------------------------------------------------------
+
+test('un changement de menu est poussé au client et au personnel, pas aux autres restaurants', async () => {
+  const owned = await ownedRestaurant(menuId());
+  const token = await login(owned.managerEmail, 'mot-de-passe-1234');
+  const base = `/api/restaurants/${owned.id}`;
+
+  // Un invité (session de table) et un membre du personnel du restaurant.
+  const sessionResponse = await postJson(`${base}/sessions`, {});
+  assert.equal(sessionResponse.status, 201);
+  const session = (await sessionResponse.json()) as Session;
+  const guestChannel = await openChannel({ sessionId: session.id });
+  const staffChannel = await openChannel({ token });
+
+  // Un gérant d'un autre restaurant : ne doit rien recevoir de ce menu.
+  const other = await ownedRestaurant(menuId());
+  const otherToken = await login(other.managerEmail, 'mot-de-passe-1234');
+  const otherChannel = await openChannel({ token: otherToken });
+
+  try {
+    const categoryResponse = await postJson(
+      `${base}/categories`,
+      { name: { fr: 'Spécialités' } },
+      token
+    );
+    assert.equal(categoryResponse.status, 201);
+
+    const guestEvent = await waitForEvent(guestChannel, (event) => event.type === 'menu_updated');
+    assert.equal(guestEvent.type, 'menu_updated');
+    if (guestEvent.type === 'menu_updated') {
+      assert.equal(guestEvent.restaurantId, owned.id, 'l’événement porte le restaurant du menu');
+    }
+
+    const staffEvent = await waitForEvent(staffChannel, (event) => event.type === 'menu_updated');
+    assert.equal(staffEvent.type, 'menu_updated');
+
+    // Chaque écriture du menu émet : création d'un plat → nouvel événement.
+    const category = (await categoryResponse.json()) as Category;
+    const dishResponse = await postJson(
+      `${base}/dishes`,
+      {
+        categoryId: category.id,
+        name: { fr: 'Pastilla' },
+        description: { fr: '' },
+        price: 70,
+      },
+      token
+    );
+    assert.equal(dishResponse.status, 201);
+
+    // Deuxième menu_updated attendu (après celui de la catégorie).
+    const deadline = Date.now() + 3000;
+    const menuEvents = () => guestChannel.events.filter((event) => event.type === 'menu_updated');
+    while (Date.now() < deadline && menuEvents().length < 2) await delay(25);
+    assert.equal(menuEvents().length, 2, 'créer un plat a poussé un nouvel événement');
+
+    await delay(400);
+    assert.equal(
+      otherChannel.events.filter((event) => event.type === 'menu_updated').length,
+      0,
+      'le menu d’un restaurant ne fuit pas vers un autre'
+    );
+  } finally {
+    guestChannel.close();
+    staffChannel.close();
+    otherChannel.close();
+  }
+});

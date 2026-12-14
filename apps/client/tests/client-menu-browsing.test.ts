@@ -7,9 +7,14 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Category, Dish, Menu } from '@resto-qr/types';
+import type { Category, Dish, Menu, RealtimeEvent } from '@resto-qr/types';
 
-import { categoryIconKey, filterMenu, sortedCategories } from '../src/services/menu.ts';
+import {
+  categoryIconKey,
+  filterMenu,
+  isMenuUpdated,
+  sortedCategories,
+} from '../src/services/menu.ts';
 
 const category = (id: string, position: number, fr: string): Category => ({
   id,
@@ -126,4 +131,18 @@ test('une catégorie de base créée avec un id généré retrouve son icône pa
 
 test('une catégorie personnalisée n’a pas d’icône de base', () => {
   assert.equal(categoryIconKey({ id: 'category_xyz', name: { fr: 'Spécialités' } }), null);
+});
+
+test('un événement menu_updated déclenche le rechargement du menu', () => {
+  const menuEvent: RealtimeEvent = { type: 'menu_updated', restaurantId: 'resto_1' };
+
+  assert.equal(isMenuUpdated(menuEvent), true);
+});
+
+test('les événements de commande ou d’alerte ne rechargent pas le menu', () => {
+  const orderEvent = { type: 'order_updated', order: { id: 'order_1' } } as RealtimeEvent;
+  const alertEvent = { type: 'alert_created', alert: { id: 'alert_1' } } as RealtimeEvent;
+
+  assert.equal(isMenuUpdated(orderEvent), false);
+  assert.equal(isMenuUpdated(alertEvent), false);
 });

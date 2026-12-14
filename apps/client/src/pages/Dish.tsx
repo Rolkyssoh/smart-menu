@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from '@resto-qr/i18n';
 import type { Dish as DishType } from '@resto-qr/types';
-import { api, RESTAURANT_ID } from '../api';
+import { api, realtime, RESTAURANT_ID } from '../api';
 import { useApp, itemUnitPrice, type CartItem } from '../store';
 import { DishVisual } from '../components/DishVisual';
 import {
@@ -11,6 +11,7 @@ import {
   optionalIngredients,
   removableIngredients,
 } from '../services/dish';
+import { isMenuUpdated } from '../services/menu';
 import {
   ArrowLeftIcon,
   CartIcon,
@@ -35,6 +36,7 @@ export function DishPage() {
   const { addToCart, isFavorite, toggleFavorite } = useApp();
 
   const [dish, setDish] = useState<DishType | null>(null);
+  const [loaded, setLoaded] = useState(false);
   const [quantity, setQuantity] = useState(1);
   const [removed, setRemoved] = useState<string[]>([]);
   const [added, setAdded] = useState<string[]>([]);
@@ -42,12 +44,28 @@ export function DishPage() {
 
   const [loadFailed, setLoadFailed] = useState(false);
 
-  useEffect(() => {
+  const loadDish = useCallback(() => {
     api
       .getMenu(RESTAURANT_ID)
-      .then((m) => setDish(m.dishes.find((d) => d.id === dishId) ?? null))
+      .then((menu) => {
+        setDish(menu.dishes.find((item) => item.id === dishId) ?? null);
+        setLoadFailed(false);
+        setLoaded(true);
+      })
       .catch(() => setLoadFailed(true));
   }, [dishId]);
+
+  useEffect(() => {
+    loadDish();
+  }, [loadDish]);
+
+  // Le gérant modifie le plat (prix, photo, disponibilité…) ou le retire : la fiche
+  // se met à jour en direct.
+  useEffect(() => {
+    return realtime.subscribe((event) => {
+      if (isMenuUpdated(event)) loadDish();
+    });
+  }, [loadDish]);
 
   if (loadFailed) {
     return (
@@ -59,7 +77,23 @@ export function DishPage() {
     );
   }
 
-  if (!dish) return null;
+  if (!dish) {
+    if (!loaded) return null;
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-cream px-6 text-center">
+        <p role="alert" className="text-sm font-semibold text-ink">
+          {t('client.unavailable')}
+        </p>
+        <button
+          type="button"
+          onClick={() => navigate(-1)}
+          className="rounded-xl bg-forest px-4 py-2 text-sm font-bold text-cream"
+        >
+          {t('common.back')}
+        </button>
+      </div>
+    );
+  }
 
   const removable = removableIngredients(dish);
   const optional = optionalIngredients(dish);

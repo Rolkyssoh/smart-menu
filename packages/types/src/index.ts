@@ -375,7 +375,9 @@ export type BillScope = 'table' | 'guest' | 'guests';
 export type RealtimeEvent =
   | { type: 'order_created'; order: Order }
   | { type: 'order_updated'; order: Order }
-  | { type: 'alert_created'; alert: Alert };
+  | { type: 'alert_created'; alert: Alert }
+  /** Le menu du restaurant a changé (catégorie, plat, disponibilité, ingrédient). */
+  | { type: 'menu_updated'; restaurantId: string };
 
 /** Addition d'une session (toute la table ou un convive). */
 export interface Bill {

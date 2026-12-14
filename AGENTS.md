@@ -161,13 +161,16 @@ Codes de sortie de `pnpm check` :
   (profil, menu, session, alerte) enregistrent l'id **réel** ; les routes du personnel
   restent en id. QR : `GET /api/restaurants/:ref/qr.svg[?table=<tableId>]` (SVG, base
   `CLIENT_URL` sinon domaine de production — un QR est fait pour être imprimé).
-- **Temps réel = WebSocket brut, pas socket.io.** Deux credentials :
-  `/ws?token=<jeton>` (personnel, vérifié par `AuthCore`) et `/ws?session=<id>` (client
-  QR **anonyme** — sa session de table fait office de credential). Tout passe en query :
-  un WebSocket n'accepte pas d'en-tête `Authorization`. Le filtrage (restaurant pour le
-  personnel, session pour l'invité, jamais d'alerte pour un invité) vit dans
-  `realtime-access.ts`, règle pure et testée. Les apps Vite qui consomment le canal
-  doivent proxifier `/ws` avec `ws: true`.
+- **Temps réel = WebSocket brut, pas socket.io.** Événements : `order_created`,
+  `order_updated`, `alert_created`, `menu_updated { restaurantId }` (signal « recharge le
+  menu », sans diff). Deux credentials : `/ws?token=<jeton>` (personnel, vérifié par
+  `AuthCore`) et `/ws?session=<id>` (client QR **anonyme** — sa session de table fait office
+  de credential). Tout passe en query : un WebSocket n'accepte pas d'en-tête `Authorization`.
+  Filtrage (`realtime-access.ts`, règle pure testée) : le personnel reçoit tout son
+  restaurant ; l'invité reçoit les commandes de **sa** session, le `menu_updated` de **son**
+  restaurant, et jamais les alertes. Consommateurs : client `Menu.tsx` + `Dish.tsx`,
+  terminal `MenuAdmin.tsx` + `Manage.tsx`, plus `Orders.tsx`/`Alerts.tsx`/`Order.tsx` pour
+  les commandes. Les apps Vite qui consomment le canal proxifient `/ws` avec `ws: true`.
 - **Images (logo, photo de plat) : recompressées, puis stockées en fichier — jamais en
   base.** La compression est partagée dans `@resto-qr/ui` (`src/image.ts` :
   `compressImageFile` 512 px WebP q=0.85, SVG intact, `fitWithin`, `formatBytes`) ; le

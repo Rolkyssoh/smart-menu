@@ -56,7 +56,9 @@ export async function resolveSubscriber(
 
   if (credential.sessionId) {
     const session = await deps.store.findSession(credential.sessionId);
-    return session ? { kind: 'guest', sessionId: session.id } : undefined;
+    return session
+      ? { kind: 'guest', sessionId: session.id, restaurantId: session.restaurantId }
+      : undefined;
   }
 
   return undefined;

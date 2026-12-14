@@ -3,11 +3,11 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from '@resto-qr/i18n';
 import { EmptyState, Spinner } from '@resto-qr/ui';
 import type { Dish, Menu as MenuType } from '@resto-qr/types';
-import { api, RESTAURANT_ID } from '../api';
+import { api, realtime, RESTAURANT_ID } from '../api';
 import { useApp } from '../store';
 import { BottomNav, TopBar } from '../components/Layout';
 import { DishVisual } from '../components/DishVisual';
-import { categoryIconKey, filterMenu, sortedCategories } from '../services/menu';
+import { categoryIconKey, filterMenu, isMenuUpdated, sortedCategories } from '../services/menu';
 import {
   BottleIcon,
   BowlIcon,
@@ -61,9 +61,8 @@ export function Menu() {
 
   // Un restaurant inconnu (lien ou QR erroné) ou une API coupée doit afficher une
   // erreur avec relance, jamais un chargement sans fin.
-  const loadMenu = useCallback(() => {
-    setMenuError('');
-    setMenu(null);
+  /** Recharge le menu **sans vider l'écran** (rafraîchissement temps réel). */
+  const reloadMenu = useCallback(() => {
     api.getMenu(RESTAURANT_ID).then(
       (loaded) => setMenu(loaded),
       (reason: unknown) => {
@@ -72,9 +71,27 @@ export function Menu() {
     );
   }, [t]);
 
+  const loadMenu = useCallback(() => {
+    setMenuError('');
+    setMenu(null);
+    reloadMenu();
+  }, [reloadMenu]);
+
   useEffect(() => {
     loadMenu();
   }, [loadMenu]);
+
+  // Le gérant modifie le menu → le serveur pousse `menu_updated` → on recharge.
+  useEffect(() => {
+    return realtime.subscribe((event) => {
+      if (isMenuUpdated(event)) reloadMenu();
+    });
+  }, [reloadMenu]);
+
+  // Si la catégorie filtrée a disparu du menu, revenir à « All ».
+  useEffect(() => {
+    if (menu && cat && !menu.categories.some((category) => category.id === cat)) setCat(null);
+  }, [menu, cat]);
 
   const visible = useMemo(
     () => (menu ? filterMenu(menu, { categoryId: cat, query }) : []),

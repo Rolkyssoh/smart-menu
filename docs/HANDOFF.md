@@ -2,7 +2,7 @@
 
 > Fichier **vivant** : réécrit à la fin de chaque session de travail (humain ou agent).
 > Une nouvelle session le lit **avant** de toucher au code.
-> Dernière mise à jour : **2026-12-14 11:15** par **agent DSH (session harnais)**.
+> Dernière mise à jour : **2026-12-14 11:40** par **agent DSH (session harnais)**.
 
 ## 1. État vérifié (la preuve, pas l'impression)
 
@@ -20,13 +20,13 @@ RÉSULTAT : INCOMPLETE  (≈55 s)
   ✓ validation Zod des formulaires                 PASS   (8)
   ✓ tests unitaires admin                          PASS   (9)
   ✓ tests unitaires restaurant                     PASS   (4)
-  ✓ tests unitaires client (TDD)                   PASS   (125)
+  ✓ tests unitaires client (TDD)                   PASS   (127)
   ✓ build API Nest (tsc → dist/api)                PASS
-  ✓ tests serveur (apps/api)                       PASS   (120)
+  ✓ tests serveur (apps/api)                       PASS   (127)
   ⚠ build (vite build x3)                          BLOCKED
 ```
 
-**326 tests.** L'ordre est volontaire : le build de l'API précède les tests serveur, car
+**335 tests.** L'ordre est volontaire : le build de l'API précède les tests serveur, car
 le test de fumée HTTP démarre la **vraie** application depuis `dist/api` (décorateurs).
 
 Serveur HTTP **exécuté** contre PostgreSQL (base `smart_menu`, migrée puis seedée) :
@@ -51,6 +51,7 @@ de test a été arrêté après vérification.
 
 | Fonctionnalité | Preuve exécutable | Statut |
 |---|---|---|
+| **Temps réel du menu** : toute écriture (catégorie, plat, disponibilité, ingrédient) publie `menu_updated { restaurantId }` ; le client (menu + fiche plat) et le terminal (Menu + Gestion) rechargent en direct ; un invité le reçoit pour **son** restaurant, les autres restaurants rien | `events.test.ts` (+4 : catégorie, dispo/plats/ingrédients, slug → id réel, mutation refusée = silence), `realtime-access.test.ts` (invité : menu de son restaurant, pas d'un autre), `http.test.ts` (WS : client + personnel prévenus, autre restaurant isolé), client `isMenuUpdated` (+2) — total **335** | **done** |
 | **Créer un ingrédient depuis le formulaire de plat** : bouton « Ajouter un ingrédient » dans le formulaire de plat, qui ouvre **le même** formulaire d'ingrédient (`IngredientForm` partagé), l'enregistre, se referme et **sélectionne** l'ingrédient créé | `apps/restaurant/tests/menu-form.test.ts` (4 cas : ajout, pas de doublon, ordre/source intacte, cocher/décocher) — suite restaurant **4/4** (nouvelle étape du `pnpm check`) ; **non exercé en navigateur** | **done** |
 | **Photo de plat, même comportement que le logo** : champ image (choisir / retirer / aperçu / poids réel) qui recompresse dans le navigateur (512 px WebP via `@resto-qr/ui`, partagé avec le logo) ; le serveur stocke la data URL en fichier content-addressed et renvoie `/api/uploads/dishes/<hash>.<ext>` | `http.test.ts` (photo → URL courte servie + signature PNG, `photoUrl: null` efface, photo brute → 413 `photo_too_large`) ; `apps/admin/tests/image-resize.test.ts` importe désormais `@resto-qr/ui` ; suite API **120/120** | **done** |
 | **4 catégories de base dans tout menu** (Entrées, Plats, Boissons, Desserts — `BASE_CATEGORIES` du domaine) : créées à l'ouverture d'un restaurant (`AuthCore.createRestaurant`), menu de démo aligné (thé à la menthe → Boissons), client : icône retrouvée par id **ou** par libellé FR (`categoryIconKey`) | `auth.test.ts` (création → 4 catégories, démo intacte), `api-core.test.ts` / `menu-admin.test.ts` / `seed-data.test.ts` mis à jour, `http.test.ts` (« restaurant neuf démarre avec les 4 catégories, menu vide »), `tests/domain.test.ts` (+1), `client-menu-browsing.test.ts` (+3) — suite API **119/119**, total **321** | **done** |
@@ -99,6 +100,10 @@ calcul de prix n'y est réécrit, aucun framework n'est requis pour le tester.
 
 ## 3. Ce qui est cassé, incomplet ou bloqué
 
+- **Temps réel du menu = signal de rechargement** : `menu_updated` ne porte que
+  `restaurantId` (pas de diff) ; chaque écran rappelle `getMenu` / `listIngredients`. Le
+  panier client garde son instantané (prix et ingrédients figés à l'ajout) ; le serveur
+  recalcule et revalide à la commande.
 - **Nouveaux parcours UI non exercés en navigateur** (build Vite bloqué) : formulaire
   d'ingrédient imbriqué dans le formulaire de plat, sélection après création, champ photo
   de plat (compression + aperçu). Typecheck, validation Zod et règles pures de sélection
@@ -151,6 +156,18 @@ avec une vraie base PostgreSQL pour `PrismaStore`) sur une machine normale — e
 
 ## 5. Fichiers / contrats touchés (session courante)
 
+- `packages/types/src/index.ts` — `RealtimeEvent` : + `menu_updated { restaurantId }`.
+- `apps/api/src/core/index.ts` — la façade publie `menu_updated` après chaque écriture du
+  menu (id réel résolu depuis le slug) ; `apps/api/src/http/realtime-access.ts` — l'invité
+  porte `restaurantId` (reçoit le menu de son restaurant, jamais les alertes) ;
+  `apps/api/src/http/realtime.ts` — la session fournit ce `restaurantId`.
+- Consommateurs temps réel : `apps/client/src/pages/Menu.tsx` (rechargement silencieux,
+  catégorie disparue → « All »), `Dish.tsx` (fiche rechargée ; plat retiré → message +
+  retour), `apps/restaurant/src/pages/MenuAdmin.tsx` et `Manage.tsx` (rechargement) ;
+  `apps/client/src/services/menu.ts` — `isMenuUpdated` ; `order-events.ts` — ignore
+  `menu_updated`.
+- Tests : `events.test.ts` (+4), `realtime-access.test.ts` (+2), `http.test.ts` (+1),
+  `client-menu-browsing.test.ts` (+2).
 - `packages/ui/src/image.ts` — **nouveau** : `compressImageFile`, `fitWithin`, `formatBytes`,
   `IMAGE_MAX_DIMENSION`, `IMAGE_QUALITY` (partagés logo ↔ photo de plat) ; l'ancien
   `apps/admin/src/services/image-resize.ts` est supprimé ; `LOGO_MAX_DIMENSION` /
@@ -410,6 +427,12 @@ avec une vraie base PostgreSQL pour `PrismaStore`) sur une machine normale — e
 
 ## 6. Décisions et pièges rencontrés
 
+- **Un seul type d'événement pour le menu** : `menu_updated { restaurantId }` est un signal
+  « recharge le menu », pas un diff. Les écrans rappellent l'API (source de vérité) : robuste
+  aux écritures multiples, rien à dupliquer côté client.
+- **Le menu est public pour le restaurant** : contrairement aux commandes (cloisonnées à la
+  session de table), un invité reçoit les `menu_updated` de son restaurant ; les alertes
+  restent réservées au personnel. Invariant testé dans `realtime-access.test.ts`.
 - **Un seul formulaire d'ingrédient** (`IngredientForm` dans `MenuAdmin.tsx`) : l'onglet
   Ingrédients et le formulaire de plat utilisent le même composant. Imbriqué dans le
   `<form>` du plat, il est rendu en `<div>` (HTML interdit les formulaires imbriqués) ;

@@ -3,7 +3,7 @@ import { useTranslation } from '@resto-qr/i18n';
 import { restaurantAccessUrl } from '@resto-qr/config';
 import { PasswordInput, Spinner } from '@resto-qr/ui';
 import type { Dish, Table as TableType, User } from '@resto-qr/types';
-import { api } from '../api';
+import { api, realtime } from '../api';
 import { useAuth } from '../store';
 import { createStaffUserFormSchema } from '@resto-qr/validation';
 
@@ -63,6 +63,13 @@ export function Manage() {
 
   useEffect(() => {
     refresh();
+  }, [refresh]);
+
+  // Le menu a changé ailleurs (autre terminal, page Menu du gérant) → on recharge les plats.
+  useEffect(() => {
+    return realtime.subscribe((event) => {
+      if (event.type === 'menu_updated') void refresh();
+    });
   }, [refresh]);
 
   const toggle = async (dish: Dish) => {

@@ -5,7 +5,7 @@
  * testable sans DOM ni rendu React. La page `pages/Menu.tsx` ne fait plus que
  * l'affichage.
  */
-import type { Category, Dish, Menu } from '@resto-qr/types';
+import type { Category, Dish, Menu, RealtimeEvent } from '@resto-qr/types';
 
 export interface MenuFilter {
   /** `null` = toutes les catégories. */
@@ -44,6 +44,14 @@ const BASE_ICON_BY_NAME: Record<string, CategoryIconKey> = {
 /** Icône d'une catégorie : par id de démo, sinon par libellé FR de base, sinon `null`. */
 export function categoryIconKey(category: Pick<Category, 'id' | 'name'>): CategoryIconKey | null {
   return BASE_ICON_BY_ID[category.id] ?? BASE_ICON_BY_NAME[category.name.fr.trim()] ?? null;
+}
+
+/**
+ * L'événement temps réel signale-t-il un changement de menu à recharger ?
+ * (Le serveur filtre déjà par restaurant ; la page recharge son menu quand c'est le cas.)
+ */
+export function isMenuUpdated(event: RealtimeEvent): boolean {
+  return event.type === 'menu_updated';
 }
 
 function searchableText(dish: Dish): string {

@@ -165,3 +165,77 @@ test('se désabonner arrête les notifications', async () => {
 
   assert.deepEqual(events, []);
 });
+
+// ---------------------------------------------------------------------------
+// Menu : chaque écriture publie menu_updated (restaurantId réel)
+// ---------------------------------------------------------------------------
+
+test('créer, renommer puis supprimer une catégorie publient menu_updated', async () => {
+  const { api, events } = harness();
+  events.length = 0;
+
+  const category = await api.createCategory('resto_1', { name: { fr: 'Spécialités' } });
+  await api.updateCategory('resto_1', category.id, { name: { fr: 'Menus' } });
+  await api.deleteCategory('resto_1', category.id);
+
+  assert.deepEqual(
+    events.map((event) => event.type),
+    ['menu_updated', 'menu_updated', 'menu_updated']
+  );
+  for (const event of events) {
+    assert.equal(event.type, 'menu_updated');
+    if (event.type === 'menu_updated') assert.equal(event.restaurantId, 'resto_1');
+  }
+});
+
+test('disponibilité, plats et ingrédients publient tous menu_updated', async () => {
+  const { api, events } = harness();
+  events.length = 0;
+
+  await api.setDishAvailability('resto_1', 'dish_tajine', false);
+  const ingredient = await api.createIngredient('resto_1', { name: { fr: 'Harissa' }, price: 2 });
+  const dish = await api.createDish('resto_1', {
+    categoryId: 'cat_plats',
+    name: { fr: 'Plat de test' },
+    description: { fr: '' },
+    price: 10,
+    ingredientIds: [ingredient.id],
+  });
+  await api.updateDish('resto_1', dish.id, { price: 12 });
+  await api.deleteDish('resto_1', dish.id);
+  await api.updateIngredient('resto_1', ingredient.id, { price: 3 });
+  await api.deleteIngredient('resto_1', ingredient.id);
+
+  assert.equal(events.length, 7);
+  assert.ok(
+    events.every((event) => event.type === 'menu_updated' && event.restaurantId === 'resto_1')
+  );
+});
+
+test('menu_updated porte l’identifiant réel même si l’appelant passe le slug', async () => {
+  const { api, events } = harness();
+  events.length = 0;
+
+  await api.createCategory('dar-zitoun', { name: { fr: 'Spécialités' } });
+
+  const event = events[0];
+  assert.equal(event?.type, 'menu_updated');
+  if (event?.type === 'menu_updated') assert.equal(event.restaurantId, 'resto_1');
+});
+
+test('une écriture refusée ne publie aucun menu_updated', async () => {
+  const { api, events } = harness();
+  events.length = 0;
+
+  await assert.rejects(
+    api.createDish('resto_1', {
+      categoryId: 'cat_inconnue',
+      name: { fr: 'X' },
+      description: { fr: '' },
+      price: 10,
+    })
+  );
+  await assert.rejects(api.deleteCategory('resto_1', 'cat_plats'));
+
+  assert.deepEqual(events, [], 'rien n’est publié si la mutation échoue');
+});

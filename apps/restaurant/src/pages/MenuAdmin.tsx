@@ -15,7 +15,7 @@ import type {
   LocalizedText,
   Menu,
 } from '@resto-qr/types';
-import { api } from '../api';
+import { api, realtime } from '../api';
 import { useAuth } from '../store';
 import { CloseIcon, PlusIcon } from '../components/Icons';
 import { DishPhotoInput } from '../components/DishPhotoInput';
@@ -154,6 +154,13 @@ export function MenuAdmin() {
 
   useEffect(() => {
     void refresh();
+  }, [refresh]);
+
+  // Un autre terminal (ou une autre session du gérant) a modifié le menu → on recharge.
+  useEffect(() => {
+    return realtime.subscribe((event) => {
+      if (event.type === 'menu_updated') void refresh();
+    });
   }, [refresh]);
 
   /** Exécute une mutation puis recharge menu + ingrédients ; renvoie `true` si tout a réussi. */

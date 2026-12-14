@@ -7,6 +7,6 @@
 import type { RealtimeEvent } from '@resto-qr/types';
 
 export function isOrderEvent(event: RealtimeEvent, orderId: string): boolean {
-  if (event.type === 'alert_created') return false;
+  if (event.type === 'alert_created' || event.type === 'menu_updated') return false;
   return event.order.id === orderId;
 }

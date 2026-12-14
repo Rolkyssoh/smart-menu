@@ -96,11 +96,14 @@ Le mock in-memory et les handlers MSW partagent les **mêmes règles métier**
 dans `@resto-qr/domain`, également utilisé par le cœur serveur (`apps/api`).
 
 Le **temps réel** passe par un WebSocket brut sur `/ws` : le serveur pousse
-`order_created`, `order_updated` et `alert_created`. Deux credentials — `?token=<jeton>`
-pour le personnel (filtré par restaurant) et `?session=<id>` pour le client QR anonyme
-(filtré sur sa session de table). Le terminal restaurant et la page de suivi de commande
-s'y abonnent (`createRealtimeClient('http')`) et se rafraîchissent en direct, avec
-reconnexion automatique côté client.
+`order_created`, `order_updated`, `alert_created` et `menu_updated`. Deux credentials —
+`?token=<jeton>` pour le personnel (filtré par restaurant) et `?session=<id>` pour le client
+QR anonyme (commandes de sa session + menu de son restaurant, jamais les alertes). Le
+terminal restaurant et la page de suivi de commande s'y abonnent
+(`createRealtimeClient('http')`) et se rafraîchissent en direct, avec reconnexion
+automatique côté client. Une modification du menu (catégorie, plat, disponibilité,
+ingrédient) est donc visible **immédiatement** chez tous les clients et terminaux du
+restaurant, sans rechargement de page.
 
 Chaque restaurant a une **URL publique unique** : `https://app.resto-qr.ma/r/<slug>`
 (`?table=<id>` pour un QR de table). Le slug est unique et validé ; l'API résout id ou

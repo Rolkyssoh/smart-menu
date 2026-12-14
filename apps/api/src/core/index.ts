@@ -136,27 +136,65 @@ export function createApiCore(store: Store, events: EventPublisher = NO_EVENTS):
   /** Publie une copie : un abonné ne doit pas voir l'objet muter après coup. */
   const publish = (event: RealtimeEvent): void => events.publish(structuredClone(event));
 
+  /**
+   * Publie `menu_updated` avec l'identifiant **réel** du restaurant : l'appelant peut
+   * avoir passé le slug public (`/r/<slug>`). Les abonnés rechargent alors leur menu.
+   */
+  const publishMenuUpdated = async (restaurantRef: string): Promise<void> => {
+    const restaurant = await menuApi.requireRestaurant(store, restaurantRef);
+    publish({ type: 'menu_updated', restaurantId: restaurant.id });
+  };
+
   return {
     getRestaurantProfile: (restaurantId) => menuApi.getProfile(store, restaurantId),
     getMenu: (restaurantId) => menuApi.getMenu(store, restaurantId),
-    setDishAvailability: (restaurantId, dishId, available) =>
-      menuApi.setDishAvailability(store, restaurantId, dishId, available),
-    createCategory: (restaurantId, payload) => menuApi.createCategory(store, restaurantId, payload),
-    updateCategory: (restaurantId, categoryId, payload) =>
-      menuApi.updateCategory(store, restaurantId, categoryId, payload),
-    deleteCategory: (restaurantId, categoryId) =>
-      menuApi.deleteCategory(store, restaurantId, categoryId),
-    createDish: (restaurantId, payload) => menuApi.createDish(store, restaurantId, payload),
-    updateDish: (restaurantId, dishId, payload) =>
-      menuApi.updateDish(store, restaurantId, dishId, payload),
-    deleteDish: (restaurantId, dishId) => menuApi.deleteDish(store, restaurantId, dishId),
+    setDishAvailability: async (restaurantId, dishId, available) => {
+      await menuApi.setDishAvailability(store, restaurantId, dishId, available);
+      await publishMenuUpdated(restaurantId);
+    },
+    createCategory: async (restaurantId, payload) => {
+      const category = await menuApi.createCategory(store, restaurantId, payload);
+      await publishMenuUpdated(restaurantId);
+      return category;
+    },
+    updateCategory: async (restaurantId, categoryId, payload) => {
+      const category = await menuApi.updateCategory(store, restaurantId, categoryId, payload);
+      await publishMenuUpdated(restaurantId);
+      return category;
+    },
+    deleteCategory: async (restaurantId, categoryId) => {
+      await menuApi.deleteCategory(store, restaurantId, categoryId);
+      await publishMenuUpdated(restaurantId);
+    },
+    createDish: async (restaurantId, payload) => {
+      const dish = await menuApi.createDish(store, restaurantId, payload);
+      await publishMenuUpdated(restaurantId);
+      return dish;
+    },
+    updateDish: async (restaurantId, dishId, payload) => {
+      const dish = await menuApi.updateDish(store, restaurantId, dishId, payload);
+      await publishMenuUpdated(restaurantId);
+      return dish;
+    },
+    deleteDish: async (restaurantId, dishId) => {
+      await menuApi.deleteDish(store, restaurantId, dishId);
+      await publishMenuUpdated(restaurantId);
+    },
     listIngredients: (restaurantId) => menuApi.listIngredients(store, restaurantId),
-    createIngredient: (restaurantId, payload) =>
-      menuApi.createIngredient(store, restaurantId, payload),
-    updateIngredient: (restaurantId, ingredientId, payload) =>
-      menuApi.updateIngredient(store, restaurantId, ingredientId, payload),
-    deleteIngredient: (restaurantId, ingredientId) =>
-      menuApi.deleteIngredient(store, restaurantId, ingredientId),
+    createIngredient: async (restaurantId, payload) => {
+      const ingredient = await menuApi.createIngredient(store, restaurantId, payload);
+      await publishMenuUpdated(restaurantId);
+      return ingredient;
+    },
+    updateIngredient: async (restaurantId, ingredientId, payload) => {
+      const ingredient = await menuApi.updateIngredient(store, restaurantId, ingredientId, payload);
+      await publishMenuUpdated(restaurantId);
+      return ingredient;
+    },
+    deleteIngredient: async (restaurantId, ingredientId) => {
+      await menuApi.deleteIngredient(store, restaurantId, ingredientId);
+      await publishMenuUpdated(restaurantId);
+    },
     listTables: (restaurantId) => menuApi.listTables(store, restaurantId),
 
     createSession: (restaurantId, tableId) =>
