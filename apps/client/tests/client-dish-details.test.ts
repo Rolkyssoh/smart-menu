@@ -11,6 +11,7 @@ import type { Allergen, Dish, Ingredient } from '@resto-qr/types';
 
 import {
   dishAllergens,
+  dishInteraction,
   isGlutenFree,
   optionalIngredients,
   removableIngredients,
@@ -82,4 +83,20 @@ test('allergènes dédupliqués et triés (pictogrammes de la fiche plat)', () =
 
   assert.deepEqual(dishAllergens(duplicated), ['gluten', 'nuts']);
   assert.deepEqual(dishAllergens(buildDish([], [])), [], 'aucun allergène → liste vide');
+});
+
+test('un plat disponible est ouvrable, commandable et personnalisable', () => {
+  assert.deepEqual(dishInteraction({ available: true }), {
+    openable: true,
+    orderable: true,
+    customizable: true,
+  });
+});
+
+test('un plat indisponible ne s’ouvre pas, ne se commande pas et ne se personnalise pas', () => {
+  assert.deepEqual(dishInteraction({ available: false }), {
+    openable: false,
+    orderable: false,
+    customizable: false,
+  });
 });

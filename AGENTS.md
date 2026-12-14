@@ -186,6 +186,14 @@ Codes de sortie de `pnpm check` :
   bascules réversibles (favori, disponibilité d'un plat, langue) ne demandent pas de
   confirmation. Le dialogue a `role="alertdialog"`, focus initial sur « Annuler », Échap
   et clic sur le fond ferment.
+- **Plat indisponible : aucune action de commande.** Règle unique `dishInteraction`
+  (`apps/client/src/services/dish.ts`) : `available: false` → ni ouvert depuis la liste
+  (liens neutralisés : `aria-disabled`, `tabIndex=-1`, `pointer-events-none`, `preventDefault`),
+  ni commandé (`+` et « Ajouter au panier » désactivés, garde dans `quickAdd`/`add`), ni
+  personnalisable (fiche : `<fieldset disabled>` autour de la personnalisation, de la
+  quantité et de la note ; photo grisée, bandeau « Indisponible »). La fiche reste
+  accessible par URL directe ; favori et retour restent actifs. La disponibilité bascule
+  en direct via `menu_updated`.
 - **Image d'un plat : la photo du gérant d'abord.** Règle unique `dishImageSource`
   (`apps/client/src/services/dish-image.ts`) : `dish.photoUrl` (photo uploadée ou URL) →
   vignette de démo connue (`thumbPhotos`/`detailPhotos`) → dégradé + pictogramme. Utilisée

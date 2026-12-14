@@ -2,7 +2,7 @@
 
 > Fichier **vivant** : réécrit à la fin de chaque session de travail (humain ou agent).
 > Une nouvelle session le lit **avant** de toucher au code.
-> Dernière mise à jour : **2026-12-14 13:05** par **agent DSH (session harnais)**.
+> Dernière mise à jour : **2026-12-14 14:05** par **agent DSH (session harnais)**.
 
 ## 1. État vérifié (la preuve, pas l'impression)
 
@@ -20,13 +20,13 @@ RÉSULTAT : INCOMPLETE  (≈55 s)
   ✓ validation Zod des formulaires                 PASS   (8)
   ✓ tests unitaires admin                          PASS   (9)
   ✓ tests unitaires restaurant                     PASS   (4)
-  ✓ tests unitaires client (TDD)                   PASS   (135)
+  ✓ tests unitaires client (TDD)                   PASS   (138)
   ✓ build API Nest (tsc → dist/api)                PASS
   ✓ tests serveur (apps/api)                       PASS   (133)
   ⚠ build (vite build x3)                          BLOCKED
 ```
 
-**349 tests.** L'ordre est volontaire : le build de l'API précède les tests serveur, car
+**352 tests.** L'ordre est volontaire : le build de l'API précède les tests serveur, car
 le test de fumée HTTP démarre la **vraie** application depuis `dist/api` (décorateurs).
 
 Serveur HTTP **exécuté** contre PostgreSQL (base `smart_menu`, migrée puis seedée) :
@@ -51,6 +51,7 @@ de test a été arrêté après vérification.
 
 | Fonctionnalité | Preuve exécutable | Statut |
 |---|---|---|
+| **Plat indisponible : plus aucune action possible** — liste : carte grisée + badge « Indisponible », clic sur la carte (photo et texte) neutralisé (liens `aria-disabled`, `tabIndex=-1`, `pointer-events-none`, `preventDefault`), « + » désactivé ; fiche (URL directe) : bandeau + photo grisée, « - », « + », « Ajouter au panier » désactivés, ingrédients/note bloqués via `<fieldset disabled>`, `add()` gardé ; bascule en direct par `menu_updated` | règle pure `dishInteraction` (3 capacités : ouvrable / commandable / personnalisable) ; `client-dish-details.test.ts` (+2) et `client-menu-browsing.test.ts` (+1 : un plat indisponible reste listé) — suite client **138/138** ; **rendu non exercé en navigateur** | **done** |
 | **Photo d'un plat affichée aussi dans le panier** : la source d'image est décidée par une règle unique — photo du plat (`photoUrl`, y compris uploadée) > vignette de démo > dégradé ; le panier ne masque plus la photo (`photoUrl: undefined` supprimé), et la fiche plat fait de même | `apps/client/tests/client-dish-image.test.ts` (5 cas : photo prioritaire sur vignette, vignette de repli, dégradé, photo vide, cas du plat serveur `dish_tajine`) — suite client **135/135** | **done** |
 | **Le QR suit l'adresse courante** : `currentClientBase()` (config) — `VITE_CLIENT_URL`, sinon en dev `http://<hôte courant>:5173/`, sinon l'origine courante ; lien affiché **et** QR utilisent cette base ; l'écran transmet `?base=` au serveur (`restaurantQrPath`), qui la valide (http/https) et l'encode | `qr.test.ts` (+4 : base locale, normalisation, base invalide 400 `qr_base_invalid`, deux bases → deux SVG) ; `http.test.ts` (+2 : `?base=` accepté et QR local ≠ QR prod, base invalide 400) ; client `client-qr-code-access.test.ts` (+3 : base sans navigateur, base explicite, lien ↔ base transmise au QR) — total **344** | **done** |
 | **Pop-up de confirmation pour toutes les actions destructives** : `ConfirmDialog` + `useConfirm()` partagés dans `@resto-qr/ui` ; plus aucun `window.confirm` ; couvre les suppressions qui n'en avaient pas | Inventaire : client (vider le panier, retirer une ligne à quantité 1, retirer un convive, annuler une commande, retirer une ligne indisponible), terminal (supprimer catégorie/plat/ingrédient, refuser une commande), admin (archiver un restaurant, désactiver un compte) ; typecheck 11/11 + lint ; **rendu non exercé en navigateur** | **done** |
@@ -170,6 +171,15 @@ avec une vraie base PostgreSQL pour `PrismaStore`) sur une machine normale — e
 
 ## 5. Fichiers / contrats touchés (session courante)
 
+- `apps/client/src/services/dish.ts` — `dishInteraction(dish)` : `openable` / `orderable` /
+  `customizable` (= `available`), règle unique de la disponibilité.
+- `apps/client/src/pages/Menu.tsx` — carte indisponible : liens neutralisés, badge
+  « Indisponible », image en niveaux de gris, `+` désactivé, `quickAdd` gardé.
+- `apps/client/src/pages/Dish.tsx` — bandeau « Un plat n'est plus disponible », photo
+  grisée, `<fieldset disabled>` sur la personnalisation/quantité/note, `-`, `+` et
+  « Ajouter au panier » désactivés, `add()` gardé.
+- Tests : `apps/client/tests/client-dish-details.test.ts` (+2),
+  `apps/client/tests/client-menu-browsing.test.ts` (+1).
 - `apps/client/src/services/dish-image.ts` — **nouveau** : `dishImageSource` (photo >
   vignette de démo > dégradé) ; `apps/client/tests/client-dish-image.test.ts` — **nouveau**,
   5 cas.
@@ -468,6 +478,12 @@ avec une vraie base PostgreSQL pour `PrismaStore`) sur une machine normale — e
 
 ## 6. Décisions et pièges rencontrés
 
+- **Plat indisponible : toutes les portes fermées côté client.** Règle pure
+  `dishInteraction` (`services/dish.ts`) : un plat `available: false` n'est ni ouvrable
+  depuis la liste, ni commandable, ni personnalisable — la fiche reste consultable par URL
+  directe (grisée, bandeau, actions désactivées). Le favori (cœur) et le retour restent
+  actifs : ce ne sont pas des actions de commande. La disponibilité bascule en direct via
+  `menu_updated`.
 - **Image d'un plat : photo du gérant d'abord.** `dishImageSource` (client) décide dans
   cet ordre : `dish.photoUrl` (photo uploadée/URL) → vignette de démo connue → dégradé +
   pictogramme. Le panier avait un cas spécial qui forçait `photoUrl: undefined` : supprimé.

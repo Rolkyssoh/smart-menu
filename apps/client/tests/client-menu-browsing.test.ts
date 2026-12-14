@@ -146,3 +146,15 @@ test('les événements de commande ou d’alerte ne rechargent pas le menu', () 
   assert.equal(isMenuUpdated(orderEvent), false);
   assert.equal(isMenuUpdated(alertEvent), false);
 });
+
+test('un plat indisponible reste listé (grisé et non cliquable), il n’est pas masqué', () => {
+  const unavailable = { ...dish('dish_the', 'cat_entrees', 'Thé à la menthe', 'Thé frais', 15), available: false };
+  const withUnavailable: Menu = { ...menu, dishes: [...menu.dishes, unavailable] };
+
+  const visible = filterMenu(withUnavailable, { categoryId: null, query: '' });
+
+  assert.ok(
+    visible.some((item) => item.id === 'dish_the'),
+    'le plat indisponible figure dans la liste'
+  );
+});

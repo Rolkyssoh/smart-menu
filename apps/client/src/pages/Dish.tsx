@@ -7,6 +7,7 @@ import { useApp, itemUnitPrice, type CartItem } from '../store';
 import { DishVisual } from '../components/DishVisual';
 import {
   dishAllergens,
+  dishInteraction,
   isGlutenFree,
   optionalIngredients,
   removableIngredients,
@@ -100,6 +101,7 @@ export function DishPage() {
   const optional = optionalIngredients(dish);
   const allergens = dishAllergens(dish);
   const image = dishImageSource(dish, detailPhotos);
+  const action = dishInteraction(dish);
 
   const lineTotal =
     itemUnitPrice({
@@ -115,6 +117,7 @@ export function DishPage() {
     setAdded((a) => (a.includes(id) ? a.filter((x) => x !== id) : [...a, id]));
 
   const add = () => {
+    if (!action.orderable) return;
     const item: CartItem = {
       dish,
       quantity,
@@ -132,13 +135,25 @@ export function DishPage() {
           positionnés sur les icônes de la maquette. */}
       <div className="relative">
         {image.kind === 'placeholder' ? (
-          <DishVisual dish={dish} className="aspect-[368/218] w-full" />
+          <DishVisual
+            dish={dish}
+            className={`aspect-[368/218] w-full ${action.openable ? '' : 'grayscale opacity-60'}`}
+          />
         ) : (
           <img
             src={image.src}
             alt={dish.name.fr}
-            className="aspect-[368/218] w-full object-cover"
+            className={`aspect-[368/218] w-full object-cover ${
+              action.openable ? '' : 'grayscale opacity-60'
+            }`}
           />
+        )}
+
+        {/* Plat marqué indisponible par le restaurant : bandeau sur la photo */}
+        {!action.openable && (
+          <span className="pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 rounded-full bg-black/75 px-3 py-1 text-xs font-bold text-white">
+            {t('common.unavailable')}
+          </span>
         )}
 
         {/* Retour */}
@@ -168,7 +183,23 @@ export function DishPage() {
         </button>
       </div>
 
-      <div className="px-5 pt-4">
+      {!action.openable && (
+        <div
+          role="status"
+          className="mx-5 mt-4 rounded-xl border border-[#F1C9C4] bg-[#FBE9E7] px-4 py-3 text-sm font-semibold text-[#B3261E]"
+        >
+          {t('client.unavailable')}
+        </div>
+      )}
+
+      {/* Toute la personnalisation (ingrédients, quantité, note) est un fieldset : un plat
+          indisponible désactive nativement boutons et saisie, et le bloc est grisé. */}
+      <fieldset
+        disabled={!action.orderable}
+        className={`m-0 w-full min-w-0 border-0 px-5 pt-4 ${
+          action.orderable ? '' : 'opacity-60'
+        }`}
+      >
         <h1 className="text-[24px] font-bold leading-tight text-black">{dish.name.fr}</h1>
         <p className="mt-0.5 text-[24px] font-bold leading-tight text-black">{dish.price} MAD</p>
         <p className="mt-2 text-sm leading-relaxed text-[#6B6259]">{dish.description.fr}</p>
@@ -288,18 +319,24 @@ export function DishPage() {
           <div className="flex items-center gap-5">
             <button
               type="button"
+              disabled={!action.orderable}
               onClick={() => setQuantity((q) => Math.max(1, q - 1))}
               aria-label="Moins"
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E5DFD8] text-black"
+              className={`flex h-9 w-9 items-center justify-center rounded-full border border-[#E5DFD8] ${
+                action.orderable ? 'text-black' : 'cursor-not-allowed text-[#B8B0A8]'
+              }`}
             >
               <MinusIcon className="h-4 w-4" />
             </button>
             <span className="text-lg font-bold text-black">{quantity}</span>
             <button
               type="button"
+              disabled={!action.orderable}
               onClick={() => setQuantity((q) => q + 1)}
               aria-label="Plus"
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E5DFD8] text-black"
+              className={`flex h-9 w-9 items-center justify-center rounded-full border border-[#E5DFD8] ${
+                action.orderable ? 'text-black' : 'cursor-not-allowed text-[#B8B0A8]'
+              }`}
             >
               <PlusIcon className="h-4 w-4" />
             </button>
@@ -315,16 +352,27 @@ export function DishPage() {
             className="min-w-0 flex-1 bg-transparent text-sm font-semibold text-black placeholder:text-[#8A8179] focus:outline-none"
           />
         </div>
-      </div>
+      </fieldset>
 
       {/* Barre d'action fixe (pas de navigation basse sur cet écran) */}
       <div className="fixed inset-x-0 bottom-0 z-40 flex justify-center border-t border-[#F0EAE5] bg-[#FDF9F7]">
         <div className="flex w-full max-w-md items-center gap-4 px-5 py-3">
-          <span className="whitespace-nowrap text-xl font-bold text-black">{lineTotal} MAD</span>
+          <span
+            className={`whitespace-nowrap text-xl font-bold ${
+              action.orderable ? 'text-black' : 'text-[#B8B0A8]'
+            }`}
+          >
+            {lineTotal} MAD
+          </span>
           <button
             type="button"
             onClick={add}
-            className="flex flex-1 items-center justify-center gap-2 rounded-full bg-[#E26712] px-5 py-3.5 text-base font-bold text-white shadow-[0_10px_24px_rgba(226,103,18,0.35)] transition-colors hover:bg-[#cc5c10]"
+            disabled={!action.orderable}
+            className={`flex flex-1 items-center justify-center gap-2 rounded-full px-5 py-3.5 text-base font-bold text-white transition-colors ${
+              action.orderable
+                ? 'bg-[#E26712] shadow-[0_10px_24px_rgba(226,103,18,0.35)] hover:bg-[#cc5c10]'
+                : 'cursor-not-allowed bg-stone-300'
+            }`}
           >
             <CartIcon className="h-5 w-5" />
             {t('client.addToCart')}

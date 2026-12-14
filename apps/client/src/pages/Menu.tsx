@@ -8,6 +8,7 @@ import { useApp } from '../store';
 import { BottomNav, TopBar } from '../components/Layout';
 import { DishVisual } from '../components/DishVisual';
 import { categoryIconKey, filterMenu, isMenuUpdated, sortedCategories } from '../services/menu';
+import { dishInteraction } from '../services/dish';
 import {
   BottleIcon,
   BowlIcon,
@@ -123,6 +124,7 @@ export function Menu() {
   }
 
   const quickAdd = (dish: Dish) => {
+    if (!dishInteraction(dish).orderable) return;
     addToCart({ dish, quantity: 1, removedIngredients: [], addedIngredients: [] });
   };
 
@@ -181,54 +183,87 @@ export function Menu() {
           <EmptyState title={t('client.noDishes')} />
         ) : (
           <ul className="grid grid-cols-2 gap-5">
-            {visible.map((d) => (
-              <li key={d.id}>
-                <article className="relative rounded-2xl bg-white shadow-sm">
-                  <div className="relative overflow-hidden rounded-t-2xl">
-                    <Link to={`/dish/${d.id}`} className="block">
-                      <DishVisual dish={d} className="aspect-[176/123] w-full" />
+            {visible.map((d) => {
+              const action = dishInteraction(d);
+              return (
+                <li key={d.id}>
+                  <article
+                    className={`relative rounded-2xl bg-white shadow-sm ${
+                      action.openable ? '' : 'opacity-70'
+                    }`}
+                  >
+                    <div className="relative overflow-hidden rounded-t-2xl">
+                      <Link
+                        to={`/dish/${d.id}`}
+                        onClick={(event) => {
+                          if (!action.openable) event.preventDefault();
+                        }}
+                        aria-disabled={!action.openable}
+                        tabIndex={action.openable ? 0 : -1}
+                        className={`block ${action.openable ? '' : 'pointer-events-none'}`}
+                      >
+                        <DishVisual
+                          dish={d}
+                          className={`aspect-[176/123] w-full ${
+                            action.openable ? '' : 'grayscale'
+                          }`}
+                        />
+                      </Link>
+                      {!action.openable && (
+                        <span className="pointer-events-none absolute left-2 top-2 rounded-full bg-black/70 px-2 py-0.5 text-[0.65rem] font-bold text-white">
+                          {t('common.unavailable')}
+                        </span>
+                      )}
+                      {/* Bouton favori — recouvre exactement le cœur de la photo */}
+                      <button
+                        type="button"
+                        onClick={() => toggleFavorite(d.id)}
+                        aria-label="Favori"
+                        aria-pressed={isFavorite(d.id)}
+                        style={{ left: '84.4%', top: '20.7%' }}
+                        className="absolute flex aspect-square w-[18%] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white shadow-sm"
+                      >
+                        <HeartIcon
+                          filled={isFavorite(d.id)}
+                          className={`h-[55%] w-[55%] ${
+                            isFavorite(d.id) ? 'text-terracotta' : 'text-ink'
+                          }`}
+                        />
+                      </button>
+                    </div>
+                    <Link
+                      to={`/dish/${d.id}`}
+                      onClick={(event) => {
+                        if (!action.openable) event.preventDefault();
+                      }}
+                      aria-disabled={!action.openable}
+                      tabIndex={action.openable ? 0 : -1}
+                      className={`block p-3 ${action.openable ? '' : 'pointer-events-none'}`}
+                    >
+                      <h3 className="truncate text-[15px] font-bold leading-tight text-ink">
+                        {d.name.fr}
+                      </h3>
+                      <p className="mt-1 line-clamp-2 min-h-[2.1rem] text-[0.72rem] leading-snug text-muted">
+                        {d.description.fr}
+                      </p>
+                      <div className="mt-2 flex items-center justify-between">
+                        <span className="text-[15px] font-bold text-ink">{d.price} MAD</span>
+                        <span className="h-8 w-8" />
+                      </div>
                     </Link>
-                    {/* Bouton favori — recouvre exactement le cœur de la photo */}
                     <button
                       type="button"
-                      onClick={() => toggleFavorite(d.id)}
-                      aria-label="Favori"
-                      aria-pressed={isFavorite(d.id)}
-                      style={{ left: '84.4%', top: '20.7%' }}
-                      className="absolute flex aspect-square w-[18%] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white shadow-sm"
+                      disabled={!action.orderable}
+                      onClick={() => quickAdd(d)}
+                      aria-label={t('client.addToCart')}
+                      className="absolute -bottom-2.5 -right-1.5 z-10 flex h-8 w-8 items-center justify-center rounded-full border-4 border-cream-deep bg-forest text-cream shadow disabled:bg-stone-300"
                     >
-                      <HeartIcon
-                        filled={isFavorite(d.id)}
-                        className={`h-[55%] w-[55%] ${
-                          isFavorite(d.id) ? 'text-terracotta' : 'text-ink'
-                        }`}
-                      />
+                      <PlusIcon className="h-4 w-4" />
                     </button>
-                  </div>
-                  <Link to={`/dish/${d.id}`} className="block p-3">
-                    <h3 className="truncate text-[15px] font-bold leading-tight text-ink">
-                      {d.name.fr}
-                    </h3>
-                    <p className="mt-1 line-clamp-2 min-h-[2.1rem] text-[0.72rem] leading-snug text-muted">
-                      {d.description.fr}
-                    </p>
-                    <div className="mt-2 flex items-center justify-between">
-                      <span className="text-[15px] font-bold text-ink">{d.price} MAD</span>
-                      <span className="h-8 w-8" />
-                    </div>
-                  </Link>
-                  <button
-                    type="button"
-                    disabled={!d.available}
-                    onClick={() => quickAdd(d)}
-                    aria-label={t('client.addToCart')}
-                    className="absolute -bottom-2.5 -right-1.5 z-10 flex h-8 w-8 items-center justify-center rounded-full border-4 border-cream-deep bg-forest text-cream shadow disabled:bg-stone-300"
-                  >
-                    <PlusIcon className="h-4 w-4" />
-                  </button>
-                </article>
-              </li>
-            ))}
+                  </article>
+                </li>
+              );
+            })}
           </ul>
         )}
       </main>
