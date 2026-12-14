@@ -227,7 +227,8 @@ Codes de sortie de `pnpm check` :
   jusqu'à `served`, puis « Terminé ! ») et `orderFeedback` (`apps/client/src/services/order.ts`) :
   message sous le titre selon le statut — reçue : validation en attente / validée / en
   attente de préparation ; en préparation : « Commande validée » ; prête : « Vous serez
-  bientôt servis » ; servie : « Bon appétit ! » en gras + `text-forest` ; refusée/annulée :
+  bientôt servis » ; servie : « Bon appétit ! » en gras + `text-terracotta` (couleur du
+  cœur favori plein) ; refusée/annulée :
   message d'échec. Ne pas se fier à `validation === 'pending'` au-delà de `received` :
   `updateOrderStatus` ne marque pas `validation` comme approuvée quand la préparation
   démarre. Le rendu de `Order.tsx` applique le ton (`waiting`/`success`/`ready`/`error` en

@@ -89,7 +89,8 @@ export function orderTitleKey(status: OrderStatus): string {
  *  - `waiting` : en attente (validation ou préparation) ;
  *  - `success` : commande validée / en préparation ;
  *  - `ready` : prête, service imminent ;
- *  - `served` : servie → « Bon appétit ! » mis en avant (gras, couleur principale) ;
+ *  - `served` : servie → « Bon appétit ! » mis en avant (gras, couleur du cœur favori
+ *    plein — `text-terracotta`) ;
  *  - `error` : refusée ou annulée.
  */
 export type OrderFeedbackTone = 'waiting' | 'success' | 'ready' | 'served' | 'error';

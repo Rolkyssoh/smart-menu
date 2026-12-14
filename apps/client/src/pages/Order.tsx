@@ -89,11 +89,12 @@ export function OrderPage() {
       </p>
 
       {/* Message de suivi piloté par le statut de la commande : validation, préparation,
-          prête, servie. « Bon appétit ! » est mis en avant (gras + couleur principale). */}
+          prête, servie. « Bon appétit ! » est mis en avant (gras + couleur du cœur
+          favori plein : terracotta). */}
       {feedback && feedback.tone === 'served' && (
         <p
           role="status"
-          className="mt-4 px-8 text-center text-[26px] font-bold leading-tight text-forest"
+          className="mt-4 px-8 text-center text-[26px] font-bold leading-tight text-terracotta"
         >
           {t(feedback.labelKey)}
         </p>
